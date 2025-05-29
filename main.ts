@@ -36,6 +36,22 @@ export default class LockPinPlugin extends Plugin {
 		// Save original detach method
 		this.originalDetachMethod = WorkspaceLeaf.prototype.detach;
 
+		// 保存原始 openFile 方法
+		const originalOpenFile = WorkspaceLeaf.prototype.openFile;
+		const plugin = this;
+		WorkspaceLeaf.prototype.openFile = async function(file, ...args) {
+			const currentFile = this.view instanceof MarkdownView ? this.view.file : null;
+			if (currentFile && plugin.settings.lockedFiles.includes(currentFile.path) && (!file || file.path !== currentFile.path)) {
+				plugin.logDebug('拦截到锁定文件被覆盖，自动新建标签页打开', {locked: currentFile.path, toOpen: file?.path});
+				plugin.app.workspace.createLeafBySplit(this).openFile(file);
+				if (plugin.settings.showNotifications) {
+					new Notice(getTranslation('openedInNewTab', plugin.settings.language));
+				}
+				return this;
+			}
+			return originalOpenFile.apply(this, [file, ...args]);
+		};
+
 		// Override the detach method to prevent closing locked tabs
 		this.patchLeafDetach();
 
