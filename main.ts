@@ -261,16 +261,12 @@ export default class LockPinPlugin extends Plugin {
 		const isLocked = this.lockedFileSet.has(file.path);
 		if (isLocked) {
 			this.lockedFileSet.delete(file.path);
-			this.settings.lockedFiles = Array.from(this.lockedFileSet);
-			if (this.settings.showNotifications) {
-				new Notice(getTranslation('tabUnlocked', this.settings.language));
-			}
 		} else {
 			this.lockedFileSet.add(file.path);
-			this.settings.lockedFiles = Array.from(this.lockedFileSet);
-			if (this.settings.showNotifications) {
-				new Notice(getTranslation('tabLocked', this.settings.language));
-			}
+		}
+		this.settings.lockedFiles = Array.from(this.lockedFileSet);
+		if (this.settings.showNotifications) {
+			new Notice(getTranslation(isLocked ? 'tabUnlocked' : 'tabLocked', this.settings.language));
 		}
 		this.saveSettings();
 		this.updateTabIcons();
