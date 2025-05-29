@@ -32,15 +32,17 @@ export default class LockPinPlugin extends Plugin {
 
 	async onload() {
 		await this.loadSettings();
-		// 启动时清理不存在的文件
-		const files = this.app.vault.getFiles().map(f => f.path);
-		this.lockedFileSet = new Set(this.settings.lockedFiles.filter(path => files.includes(path)));
-		if (this.lockedFileSet.size !== this.settings.lockedFiles.length) {
-			this.settings.lockedFiles = Array.from(this.lockedFileSet);
-			await this.saveSettings();
-		}
-		this.logDebug('插件加载完成，已清理无效锁定文件', this.settings.lockedFiles);
-
+		this.app.workspace.onLayoutReady(() => {
+			const files = this.app.vault.getFiles().map(f => f.path);
+			this.logDebug('系统文件为', files);
+			this.lockedFileSet = new Set(this.settings.lockedFiles.filter(path => files.includes(path)));
+			this.logDebug('lockedFileSet', this.lockedFileSet);
+			if (this.lockedFileSet.size !== this.settings.lockedFiles.length) {
+				this.settings.lockedFiles = Array.from(this.lockedFileSet);
+				this.saveSettings();
+			}
+		});
+		
 		// Save original detach method
 		this.originalDetachMethod = WorkspaceLeaf.prototype.detach;
 
