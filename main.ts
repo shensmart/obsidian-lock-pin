@@ -269,6 +269,7 @@ export default class LockPinPlugin extends Plugin {
 	private toggleLock(leaf: WorkspaceLeaf) {
 		const view = leaf.view;
 		const file = view instanceof MarkdownView ? view.file : null;
+		this.logDebug('toggleLock called', {leaf, viewType: view.getViewType(), file, filePath: file?.path});
 		if (!file) return;
 		const isLocked = this.lockedFileSet.has(file.path);
 		if (isLocked) {
