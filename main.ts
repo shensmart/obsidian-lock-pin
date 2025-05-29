@@ -50,29 +50,45 @@ export default class LockPinPlugin extends Plugin {
 		const originalOpenFile = WorkspaceLeaf.prototype.openFile;
 		const plugin = this;
 		WorkspaceLeaf.prototype.openFile = async function(file, ...args) {
-			const currentFile = this.view instanceof MarkdownView ? this.view.file : null;
-			if (currentFile && plugin.lockedFileSet.has(currentFile.path) && (!file || file.path !== currentFile.path)) {
-				// 检查当前分组是否已有该锁定文件
-				const groupLeaves = plugin.app.workspace.getGroupLeaves(this);
-				const targetLeaf = groupLeaves.find(leaf => {
-					const v = leaf.view;
-					const f = v instanceof MarkdownView ? v.file : null;
-					return f && file && f.path === file.path && plugin.lockedFileSet.has(f.path);
-				});
-				if (targetLeaf) {
-					plugin.logDebug('锁定文件已在当前分组打开，直接激活该标签页', {file: file.path});
-					plugin.app.workspace.setActiveLeaf(targetLeaf);
-					return targetLeaf;
-				}
-				plugin.logDebug('拦截到锁定文件被覆盖，自动新建标签页（不分栏）打开', {locked: currentFile.path, toOpen: file?.path});
-				const newLeaf = plugin.app.workspace.getLeaf('tab');
-				newLeaf.openFile(file);
-				if (plugin.settings.showNotifications) {
-					new Notice(getTranslation('openedInNewTab', plugin.settings.language));
-				}
-				return this;
-			}
-			return originalOpenFile.apply(this, [file, ...args]);
+		    // 新增逻辑：检查目标文件是否已被锁定并存在打开的标签页
+		    if (file && plugin.lockedFileSet.has(file.path)) {
+		        const allLeaves: WorkspaceLeaf[] = [];
+		        plugin.app.workspace.iterateAllLeaves(leaf => allLeaves.push(leaf));
+		        const targetLeaf = allLeaves.find(leaf => {
+		            const v = leaf.view;
+		            const f = v instanceof MarkdownView ? v.file : null;
+		            return f && f.path === file.path && plugin.lockedFileSet.has(f.path);
+		        });
+		        if (targetLeaf) {
+		            plugin.logDebug('找到已打开的锁定标签页，激活目标标签', { file: file.path });
+		            plugin.app.workspace.setActiveLeaf(targetLeaf);
+		            return targetLeaf;
+		        }
+		    }
+		
+		    // 原有逻辑：处理当前锁定标签被覆盖的情况
+		    const currentFile = this.view instanceof MarkdownView ? this.view.file : null;
+		    if (currentFile && plugin.lockedFileSet.has(currentFile.path) && (!file || file.path !== currentFile.path)) {
+		        const groupLeaves = plugin.app.workspace.getGroupLeaves(this);
+		        const targetLeaf = groupLeaves.find(leaf => {
+		            const v = leaf.view;
+		            const f = v instanceof MarkdownView ? v.file : null;
+		            return f && file && f.path === file.path && plugin.lockedFileSet.has(f.path);
+		        });
+		        if (targetLeaf) {
+		            plugin.logDebug('锁定文件已在当前分组打开，直接激活该标签页', { file: file.path });
+		            plugin.app.workspace.setActiveLeaf(targetLeaf);
+		            return targetLeaf;
+		        }
+		        plugin.logDebug('拦截到锁定文件被覆盖，自动新建标签页（不分栏）打开', { locked: currentFile.path, toOpen: file?.path });
+		        const newLeaf = plugin.app.workspace.getLeaf('tab');
+		        newLeaf.openFile(file);
+		        if (plugin.settings.showNotifications) {
+		            new Notice(getTranslation('openedInNewTab', plugin.settings.language));
+		        }
+		        return this;
+		    }
+		    return originalOpenFile.apply(this, [file, ...args]);
 		};
 
 		// Override the detach method to prevent closing locked tabs
