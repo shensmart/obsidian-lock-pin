@@ -8,7 +8,7 @@ interface LockPinSettings {
 	forceMode: boolean;
 	language: string;
 	showMenuItems: boolean;
-	lockedFiles: string[]; // 存储被锁定的文件路径
+	lockedFiles: string[]; // 存储被锁定的文件路径（持久化用数组，运行时用Set）
 }
 
 const DEFAULT_SETTINGS: LockPinSettings = {
@@ -21,6 +21,7 @@ const DEFAULT_SETTINGS: LockPinSettings = {
 
 export default class LockPinPlugin extends Plugin {
 	settings: LockPinSettings;
+	lockedFileSet: Set<string> = new Set(); // 运行时用Set
 	private originalDetachMethod: any = null;
 	private isHandlingLeafChange: boolean = false;
 	private recentlyCreatedLeafIds: Set<string> = new Set();
@@ -31,7 +32,14 @@ export default class LockPinPlugin extends Plugin {
 
 	async onload() {
 		await this.loadSettings();
-		this.logDebug('插件加载完成，当前设置', this.settings);
+		// 启动时清理不存在的文件
+		const files = this.app.vault.getFiles().map(f => f.path);
+		this.lockedFileSet = new Set(this.settings.lockedFiles.filter(path => files.includes(path)));
+		if (this.lockedFileSet.size !== this.settings.lockedFiles.length) {
+			this.settings.lockedFiles = Array.from(this.lockedFileSet);
+			await this.saveSettings();
+		}
+		this.logDebug('插件加载完成，已清理无效锁定文件', this.settings.lockedFiles);
 
 		// Save original detach method
 		this.originalDetachMethod = WorkspaceLeaf.prototype.detach;
@@ -182,8 +190,9 @@ export default class LockPinPlugin extends Plugin {
 	}
 
 	private isTabLocked(leaf: WorkspaceLeaf): boolean {
-		const id = this.getLeafId(leaf);
-		return this.settings.lockedFiles.includes(id);
+		const view = leaf.view;
+		const file = view instanceof MarkdownView ? view.file : null;
+		return !!(file && this.lockedFileSet.has(file.path));
 	}
 
 	private patchLeafDetach() {
@@ -246,26 +255,23 @@ export default class LockPinPlugin extends Plugin {
 	}
 
 	private toggleLock(leaf: WorkspaceLeaf) {
-		const id = this.getLeafId(leaf);
-		const isLocked = this.isTabLocked(leaf);
 		const view = leaf.view;
 		const file = view instanceof MarkdownView ? view.file : null;
-		
+		if (!file) return;
+		const isLocked = this.lockedFileSet.has(file.path);
 		if (isLocked) {
-			this.settings.lockedFiles = this.settings.lockedFiles.filter(path => path !== id);
+			this.lockedFileSet.delete(file.path);
+			this.settings.lockedFiles = Array.from(this.lockedFileSet);
 			if (this.settings.showNotifications) {
 				new Notice(getTranslation('tabUnlocked', this.settings.language));
 			}
 		} else {
-			this.settings.lockedFiles.push(id);
-			if (file) {
-				this.settings.lockedFiles.push(file.path);
-			}
+			this.lockedFileSet.add(file.path);
+			this.settings.lockedFiles = Array.from(this.lockedFileSet);
 			if (this.settings.showNotifications) {
 				new Notice(getTranslation('tabLocked', this.settings.language));
 			}
 		}
-		
 		this.saveSettings();
 		this.updateTabIcons();
 	}
