@@ -12,7 +12,7 @@ interface LockPinSettings {
 const DEFAULT_SETTINGS: LockPinSettings = {
 	showNotifications: true,
 	forceMode: false,
-	language: 'en'
+	language: navigator.language.startsWith('zh') ? 'zh' : 'en'
 }
 
 export default class LockPinPlugin extends Plugin {
@@ -268,7 +268,20 @@ class LockPinSettingTab extends PluginSettingTab {
 		const lang = this.plugin.settings.language;
 
 		containerEl.empty();
-		containerEl.createEl('h2', {text: 'Lock Pin Settings'});
+		containerEl.createEl('h2', {text: getTranslation('settings.title', lang)});
+
+		new Setting(containerEl)
+			.setName(getTranslation('settings.language', lang))
+			.setDesc(getTranslation('settings.languageDesc', lang))
+			.addDropdown(dropdown => dropdown
+				.addOption('en', 'English')
+				.addOption('zh', '中文')
+				.setValue(this.plugin.settings.language)
+				.onChange(async (value) => {
+					this.plugin.settings.language = value;
+					await this.plugin.saveSettings();
+					this.display(); // Refresh the settings tab
+				}));
 
 		new Setting(containerEl)
 			.setName(getTranslation('settings.showNotifications', lang))

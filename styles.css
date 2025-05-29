@@ -23,6 +23,8 @@ If your plugin does not need CSS, delete this file.
     height: 16px;
     position: relative;
     z-index: 1;
+    user-select: none;
+    -webkit-user-select: none;
 }
 
 .lock-pin-icon:hover {
@@ -52,8 +54,18 @@ If your plugin does not need CSS, delete this file.
 /* Ensure the icon is visible in the tab header */
 .workspace-tab-header {
     position: relative;
+    display: flex;
+    align-items: center;
 }
 
 .workspace-tab-header-tab-close {
     margin-left: 4px;
+    display: flex;
+    align-items: center;
+}
+
+/* Make sure the icon is visible */
+.workspace-tab-header .lock-pin-icon {
+    display: inline-flex !important;
+    visibility: visible !important;
 }

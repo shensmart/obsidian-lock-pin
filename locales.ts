@@ -10,6 +10,9 @@ export const translations = {
         tabUnlocked: 'Tab unlocked',
         cannotCloseLocked: 'This tab is locked. Unlock it first to close.',
         settings: {
+            title: 'Lock Pin Settings',
+            language: 'Language',
+            languageDesc: 'Choose your preferred language',
             showNotifications: 'Show notifications',
             showNotificationsDesc: 'Show notifications when locking/unlocking tabs',
             forceLockMode: 'Force lock mode',
@@ -27,6 +30,9 @@ export const translations = {
         tabUnlocked: '标签页已解锁',
         cannotCloseLocked: '此标签页已锁定，请先解锁后再关闭。',
         settings: {
+            title: '标签页锁定设置',
+            language: '语言',
+            languageDesc: '选择您偏好的语言',
             showNotifications: '显示通知',
             showNotificationsDesc: '锁定/解锁标签页时显示通知',
             forceLockMode: '强制锁定模式',
