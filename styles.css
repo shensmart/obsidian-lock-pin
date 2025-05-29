@@ -6,3 +6,41 @@ available in the app when your plugin is enabled.
 If your plugin does not need CSS, delete this file.
 
 */
+
+/*
+ * Lock Pin Plugin for Obsidian
+ */
+
+.lock-pin-icon {
+    margin-left: 4px;
+    cursor: pointer;
+    opacity: 0.8;
+    font-size: 14px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.lock-pin-icon:hover {
+    opacity: 1;
+}
+
+.lock-pin-locked {
+    color: var(--text-accent);
+}
+
+/* Force lock mode styling */
+.workspace-tab-header:has(.lock-pin-locked) {
+    border-bottom: 1px solid var(--text-accent);
+}
+
+/* Add animation for force mode lock */
+@keyframes pulse {
+    0% { transform: scale(1); }
+    50% { transform: scale(1.1); }
+    100% { transform: scale(1); }
+}
+
+.lock-pin-icon:has(span[aria-label="Force locked tab"]) {
+    animation: pulse 2s infinite;
+}

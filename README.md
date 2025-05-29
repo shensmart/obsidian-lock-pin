@@ -1,94 +1,84 @@
-# Obsidian Sample Plugin
+# Obsidian Lock Pin Plugin
 
-This is a sample plugin for Obsidian (https://obsidian.md).
+A plugin for [Obsidian](https://obsidian.md) that allows you to lock tabs, preventing them from being closed.
 
-This project uses TypeScript to provide type checking and documentation.
-The repo depends on the latest plugin API (obsidian.d.ts) in TypeScript Definition format, which contains TSDoc comments describing what it does.
+这是一个 [Obsidian](https://obsidian.md) 插件，允许您锁定标签页，防止它们被关闭。
 
-This sample plugin demonstrates some of the basic functionality the plugin API can do.
-- Adds a ribbon icon, which shows a Notice when clicked.
-- Adds a command "Open Sample Modal" which opens a Modal.
-- Adds a plugin setting tab to the settings page.
-- Registers a global click event and output 'click' to the console.
-- Registers a global interval which logs 'setInterval' to the console.
+## Features / 功能
 
-## First time developing plugins?
+- Lock tabs to prevent accidental closing
+- Visual indicator for locked tabs
+- Toggle lock status with a single click
+- Keyboard shortcuts support
 
-Quick starting guide for new plugin devs:
+---
 
-- Check if [someone already developed a plugin for what you want](https://obsidian.md/plugins)! There might be an existing plugin similar enough that you can partner up with.
-- Make a copy of this repo as a template with the "Use this template" button (login to GitHub if you don't see it).
-- Clone your repo to a local development folder. For convenience, you can place this folder in your `.obsidian/plugins/your-plugin-name` folder.
-- Install NodeJS, then run `npm i` in the command line under your repo folder.
-- Run `npm run dev` to compile your plugin from `main.ts` to `main.js`.
-- Make changes to `main.ts` (or create new `.ts` files). Those changes should be automatically compiled into `main.js`.
-- Reload Obsidian to load the new version of your plugin.
-- Enable plugin in settings window.
-- For updates to the Obsidian API run `npm update` in the command line under your repo folder.
+- 锁定标签页防止意外关闭
+- 锁定标签页的视觉指示器
+- 单击即可切换锁定状态
+- 支持键盘快捷键
 
-## Releasing new releases
+## Installation / 安装
 
-- Update your `manifest.json` with your new version number, such as `1.0.1`, and the minimum Obsidian version required for your latest release.
-- Update your `versions.json` file with `"new-plugin-version": "minimum-obsidian-version"` so older versions of Obsidian can download an older version of your plugin that's compatible.
-- Create new GitHub release using your new version number as the "Tag version". Use the exact version number, don't include a prefix `v`. See here for an example: https://github.com/obsidianmd/obsidian-sample-plugin/releases
-- Upload the files `manifest.json`, `main.js`, `styles.css` as binary attachments. Note: The manifest.json file must be in two places, first the root path of your repository and also in the release.
-- Publish the release.
+### From Obsidian Community Plugins / 从 Obsidian 社区插件安装
 
-> You can simplify the version bump process by running `npm version patch`, `npm version minor` or `npm version major` after updating `minAppVersion` manually in `manifest.json`.
-> The command will bump version in `manifest.json` and `package.json`, and add the entry for the new version to `versions.json`
+1. Open Obsidian Settings > Community plugins
+2. Disable Safe mode
+3. Click Browse and search for "Lock Pin"
+4. Install the plugin
+5. Enable the plugin after installation
 
-## Adding your plugin to the community plugin list
+---
 
-- Check the [plugin guidelines](https://docs.obsidian.md/Plugins/Releasing/Plugin+guidelines).
-- Publish an initial version.
-- Make sure you have a `README.md` file in the root of your repo.
-- Make a pull request at https://github.com/obsidianmd/obsidian-releases to add your plugin.
+1. 打开 Obsidian 设置 > 社区插件
+2. 关闭安全模式
+3. 点击浏览并搜索 "Lock Pin"
+4. 安装插件
+5. 安装后启用插件
 
-## How to use
+### Manual Installation / 手动安装
 
-- Clone this repo.
-- Make sure your NodeJS is at least v16 (`node --version`).
-- `npm i` or `yarn` to install dependencies.
-- `npm run dev` to start compilation in watch mode.
+1. Download the latest release from the [releases page](https://github.com/shensmart/obsidian-lock-pin/releases)
+2. Extract the zip file into your Obsidian vault's `.obsidian/plugins` folder
+3. Reload Obsidian
+4. Enable the plugin in Obsidian settings
 
-## Manually installing the plugin
+---
 
-- Copy over `main.js`, `styles.css`, `manifest.json` to your vault `VaultFolder/.obsidian/plugins/your-plugin-id/`.
+1. 从[发布页面](https://github.com/shensmart/obsidian-lock-pin/releases)下载最新版本
+2. 将 zip 文件解压到您的 Obsidian 仓库的 `.obsidian/plugins` 文件夹中
+3. 重新加载 Obsidian
+4. 在 Obsidian 设置中启用插件
 
-## Improve code quality with eslint (optional)
-- [ESLint](https://eslint.org/) is a tool that analyzes your code to quickly find problems. You can run ESLint against your plugin to find common bugs and ways to improve your code. 
-- To use eslint with this project, make sure to install eslint from terminal:
-  - `npm install -g eslint`
-- To use eslint to analyze this project use this command:
-  - `eslint main.ts`
-  - eslint will then create a report with suggestions for code improvement by file and line number.
-- If your source code is in a folder, such as `src`, you can use eslint with this command to analyze all files in that folder:
-  - `eslint .\src\`
+## Usage / 使用方法
 
-## Funding URL
+- Click the lock icon on any tab to toggle its locked status
+- Locked tabs will display a lock icon and cannot be closed until unlocked
+- You can configure keyboard shortcuts in the Obsidian hotkeys settings
 
-You can include funding URLs where people who use your plugin can financially support it.
+---
 
-The simple way is to set the `fundingUrl` field to your link in your `manifest.json` file:
+- 点击任何标签页上的锁定图标以切换其锁定状态
+- 锁定的标签页将显示锁定图标，并且在解锁之前无法关闭
+- 您可以在 Obsidian 热键设置中配置键盘快捷键
 
-```json
-{
-    "fundingUrl": "https://buymeacoffee.com"
-}
-```
+## Support / 支持
 
-If you have multiple URLs, you can also do:
+If you encounter any issues or have feature requests, please file an issue on the [GitHub repository](https://github.com/shensmart/obsidian-lock-pin/issues).
 
-```json
-{
-    "fundingUrl": {
-        "Buy Me a Coffee": "https://buymeacoffee.com",
-        "GitHub Sponsor": "https://github.com/sponsors",
-        "Patreon": "https://www.patreon.com/"
-    }
-}
-```
+如果您遇到任何问题或有功能请求，请在 [GitHub 仓库](https://github.com/shensmart/obsidian-lock-pin/issues)上提交问题。
 
-## API Documentation
+## Donate / 捐赠
 
-See https://github.com/obsidianmd/obsidian-api
+If you find this plugin helpful, consider supporting its development:
+
+如果您觉得这个插件有用，可以考虑支持其开发：
+
+- [Buy Me a Coffee](https://www.buymeacoffee.com/shensmart)
+- [PayPal](https://paypal.me/shensmart)
+
+## License / 许可证
+
+This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+该项目采用 MIT 许可证 - 详情请参阅 [LICENSE](LICENSE) 文件。
