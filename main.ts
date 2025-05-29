@@ -8,8 +8,7 @@ interface LockPinSettings {
 	forceMode: boolean;
 	language: string;
 	showMenuItems: boolean;
-	lockedTabs: string[]; // 存储锁定的标签页ID
-	lockedTabsMap: { [key: string]: string }; // 存储标签页ID和文件路径的映射
+	lockedFiles: string[]; // 存储被锁定的文件路径
 }
 
 const DEFAULT_SETTINGS: LockPinSettings = {
@@ -17,8 +16,7 @@ const DEFAULT_SETTINGS: LockPinSettings = {
 	forceMode: false,
 	language: navigator.language.startsWith('zh') ? 'zh' : 'en',
 	showMenuItems: true,
-	lockedTabs: [],
-	lockedTabsMap: {}
+	lockedFiles: []
 }
 
 export default class LockPinPlugin extends Plugin {
@@ -116,11 +114,10 @@ export default class LockPinPlugin extends Plugin {
 						filePath: file.path,
 						leafId,
 						isLocked: this.isTabLocked(leaf),
-						lockedTabs: this.settings.lockedTabs,
-						lockedTabsMap: this.settings.lockedTabsMap
+						lockedFiles: this.settings.lockedFiles
 					});
 					if (this.isTabLocked(leaf)) {
-						const lockedPath = this.settings.lockedTabsMap[leafId];
+						const lockedPath = this.settings.lockedFiles.find(path => path === file.path);
 						if (lockedPath && lockedPath !== file.path) {
 							this.logDebug('锁定标签页尝试打开不同文件，创建新标签页并阻止循环');
 							const newLeaf = this.app.workspace.createLeafBySplit(leaf);
@@ -151,7 +148,7 @@ export default class LockPinPlugin extends Plugin {
 
 	private isTabLocked(leaf: WorkspaceLeaf): boolean {
 		const id = this.getLeafId(leaf);
-		return this.settings.lockedTabs.includes(id);
+		return this.settings.lockedFiles.includes(id);
 	}
 
 	private patchLeafDetach() {
@@ -220,15 +217,14 @@ export default class LockPinPlugin extends Plugin {
 		const file = view instanceof MarkdownView ? view.file : null;
 		
 		if (isLocked) {
-			this.settings.lockedTabs = this.settings.lockedTabs.filter(tabId => tabId !== id);
-			delete this.settings.lockedTabsMap[id];
+			this.settings.lockedFiles = this.settings.lockedFiles.filter(path => path !== id);
 			if (this.settings.showNotifications) {
 				new Notice(getTranslation('tabUnlocked', this.settings.language));
 			}
 		} else {
-			this.settings.lockedTabs.push(id);
+			this.settings.lockedFiles.push(id);
 			if (file) {
-				this.settings.lockedTabsMap[id] = file.path;
+				this.settings.lockedFiles.push(file.path);
 			}
 			if (this.settings.showNotifications) {
 				new Notice(getTranslation('tabLocked', this.settings.language));
@@ -319,7 +315,7 @@ export default class LockPinPlugin extends Plugin {
 			return true;
 		}
 		
-		const lockedFilePath = this.settings.lockedTabsMap[id];
+		const lockedFilePath = this.settings.lockedFiles.find(path => path === file.path);
 		return lockedFilePath === file.path;
 	}
 }
