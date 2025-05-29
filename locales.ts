@@ -9,6 +9,7 @@ export const translations = {
         tabLocked: 'Tab locked pin',
         tabUnlocked: 'Tab unlocked pin',
         cannotCloseLocked: 'This tab is locked pin. Unlock it first to close.',
+        openedInNewTab: 'File opened in a new tab because the current tab is locked',
         settings: {
             title: 'Lock Pin Settings',
             language: 'Language',
@@ -31,6 +32,7 @@ export const translations = {
         tabLocked: '标签页已固定',
         tabUnlocked: '标签页已解除固定',
         cannotCloseLocked: '此标签页已固定，请先解除后再关闭。',
+        openedInNewTab: '由于当前标签页已固定，文件已在新的标签页中打开',
         settings: {
             title: '标签页固定设置',
             language: '语言',

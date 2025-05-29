@@ -1,4 +1,4 @@
-import { App, Editor, MarkdownView, Modal, Notice, Plugin, PluginSettingTab, Setting, WorkspaceLeaf, EventRef, Menu, MenuItem } from 'obsidian';
+import { App, Editor, MarkdownView, Modal, Notice, Plugin, PluginSettingTab, Setting, WorkspaceLeaf, EventRef, Menu, MenuItem, TFile } from 'obsidian';
 import { getTranslation } from './locales';
 
 // Remember to rename these classes and interfaces!
@@ -9,6 +9,7 @@ interface LockPinSettings {
 	language: string;
 	showMenuItems: boolean;
 	lockedTabs: string[]; // 存储锁定的标签页ID
+	lockedTabsMap: { [key: string]: string }; // 存储标签页ID和文件路径的映射
 }
 
 const DEFAULT_SETTINGS: LockPinSettings = {
@@ -16,15 +17,22 @@ const DEFAULT_SETTINGS: LockPinSettings = {
 	forceMode: false,
 	language: navigator.language.startsWith('zh') ? 'zh' : 'en',
 	showMenuItems: true,
-	lockedTabs: []
+	lockedTabs: [],
+	lockedTabsMap: {}
 }
 
 export default class LockPinPlugin extends Plugin {
 	settings: LockPinSettings;
 	private originalDetachMethod: any = null;
+	private isHandlingLeafChange: boolean = false; // 添加标志位防止循环
+
+	private logDebug(message: string, data?: any) {
+		console.log(`[LockPin] ${message}`, data || '');
+	}
 
 	async onload() {
 		await this.loadSettings();
+		this.logDebug('插件加载完成，当前设置', this.settings);
 
 		// Save original detach method
 		this.originalDetachMethod = WorkspaceLeaf.prototype.detach;
@@ -44,9 +52,9 @@ export default class LockPinPlugin extends Plugin {
 			id: 'toggle-tab-lock',
 			name: getTranslation('toggleLock', this.settings.language),
 			callback: () => {
-				const activeLeaf = this.app.workspace.activeLeaf;
-				if (activeLeaf) {
-					this.toggleLock(activeLeaf);
+				const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
+				if (activeView) {
+					this.toggleLock(activeView.leaf);
 				}
 			}
 		});
@@ -75,12 +83,13 @@ export default class LockPinPlugin extends Plugin {
 			this.app.workspace.on('file-menu', (menu, file) => {
 				if (this.settings.showMenuItems) {
 					menu.addItem((item) => {
-						const isLocked = this.isTabLocked(this.app.workspace.activeLeaf!);
+						const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
+						const isLocked = activeView ? this.isTabLocked(activeView.leaf) : false;
 						item.setTitle(getTranslation(isLocked ? 'unlock' : 'lock', this.settings.language))
 							.setIcon(isLocked ? 'unlock' : 'lock')
 							.onClick(() => {
-								if (this.app.workspace.activeLeaf) {
-									this.toggleLock(this.app.workspace.activeLeaf);
+								if (activeView) {
+									this.toggleLock(activeView.leaf);
 								}
 							});
 					});
@@ -93,6 +102,47 @@ export default class LockPinPlugin extends Plugin {
 
 		// Initial update
 		this.updateTabIcons();
+
+		// 添加文件打开事件监听
+		this.registerEvent(
+			this.app.workspace.on('active-leaf-change', (leaf) => {
+				// 如果正在处理标签页变化，则跳过
+				if (this.isHandlingLeafChange) {
+					return;
+				}
+
+				if (leaf) {
+					const view = leaf.view;
+					const file = view instanceof MarkdownView ? view.file : null;
+					
+					if (file) {
+						this.logDebug('标签页切换', {
+							filePath: file.path,
+							leafId: this.getLeafId(leaf),
+							isLocked: this.isTabLocked(leaf),
+							lockedTabs: this.settings.lockedTabs,
+							lockedTabsMap: this.settings.lockedTabsMap
+						});
+						
+						if (!this.canOpenInLeaf(leaf, file)) {
+							this.logDebug('不能在锁定的标签页中打开，创建新标签页');
+							// 设置标志位，防止循环
+							this.isHandlingLeafChange = true;
+							try {
+								// 如果不能在锁定的标签页中打开，则创建新标签页
+								this.app.workspace.createLeafBySplit(leaf).openFile(file);
+								if (this.settings.showNotifications) {
+									new Notice(getTranslation('openedInNewTab', this.settings.language));
+								}
+							} finally {
+								// 确保标志位被重置
+								this.isHandlingLeafChange = false;
+							}
+						}
+					}
+				}
+			})
+		);
 	}
 
 	onunload() {
@@ -175,19 +225,26 @@ export default class LockPinPlugin extends Plugin {
 	private toggleLock(leaf: WorkspaceLeaf) {
 		const id = this.getLeafId(leaf);
 		const isLocked = this.isTabLocked(leaf);
+		const view = leaf.view;
+		const file = view instanceof MarkdownView ? view.file : null;
 		
 		if (isLocked) {
 			this.settings.lockedTabs = this.settings.lockedTabs.filter(tabId => tabId !== id);
+			delete this.settings.lockedTabsMap[id];
 			if (this.settings.showNotifications) {
 				new Notice(getTranslation('tabUnlocked', this.settings.language));
 			}
 		} else {
 			this.settings.lockedTabs.push(id);
+			if (file) {
+				this.settings.lockedTabsMap[id] = file.path;
+			}
 			if (this.settings.showNotifications) {
 				new Notice(getTranslation('tabLocked', this.settings.language));
 			}
 		}
 		
+		this.saveSettings();
 		this.updateTabIcons();
 	}
 
@@ -263,6 +320,16 @@ export default class LockPinPlugin extends Plugin {
 
 	async saveSettings() {
 		await this.saveData(this.settings);
+	}
+
+	private canOpenInLeaf(leaf: WorkspaceLeaf, file: TFile): boolean {
+		const id = this.getLeafId(leaf);
+		if (!this.isTabLocked(leaf)) {
+			return true;
+		}
+		
+		const lockedFilePath = this.settings.lockedTabsMap[id];
+		return lockedFilePath === file.path;
 	}
 }
 
