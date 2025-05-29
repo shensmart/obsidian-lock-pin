@@ -7,12 +7,14 @@ interface LockPinSettings {
 	showNotifications: boolean;
 	forceMode: boolean;
 	language: string;
+	showMenuItems: boolean;
 }
 
 const DEFAULT_SETTINGS: LockPinSettings = {
 	showNotifications: true,
 	forceMode: false,
-	language: navigator.language.startsWith('zh') ? 'zh' : 'en'
+	language: navigator.language.startsWith('zh') ? 'zh' : 'en',
+	showMenuItems: true
 }
 
 export default class LockPinPlugin extends Plugin {
@@ -70,16 +72,18 @@ export default class LockPinPlugin extends Plugin {
 		// Register context menu event for tabs
 		this.registerEvent(
 			this.app.workspace.on('file-menu', (menu, file) => {
-				menu.addItem((item) => {
-					const isLocked = this.lockedTabs.has(this.getLeafId(this.app.workspace.activeLeaf!));
-					item.setTitle(getTranslation(isLocked ? 'unlock' : 'lock', this.settings.language))
-						.setIcon(isLocked ? 'unlock' : 'lock')
-						.onClick(() => {
-							if (this.app.workspace.activeLeaf) {
-								this.toggleLock(this.app.workspace.activeLeaf);
-							}
-						});
-				});
+				if (this.settings.showMenuItems) {
+					menu.addItem((item) => {
+						const isLocked = this.lockedTabs.has(this.getLeafId(this.app.workspace.activeLeaf!));
+						item.setTitle(getTranslation(isLocked ? 'unlock' : 'lock', this.settings.language))
+							.setIcon(isLocked ? 'unlock' : 'lock')
+							.onClick(() => {
+								if (this.app.workspace.activeLeaf) {
+									this.toggleLock(this.app.workspace.activeLeaf);
+								}
+							});
+					});
+				}
 			})
 		);
 
@@ -281,6 +285,16 @@ class LockPinSettingTab extends PluginSettingTab {
 					this.plugin.settings.language = value;
 					await this.plugin.saveSettings();
 					this.display(); // Refresh the settings tab
+				}));
+
+		new Setting(containerEl)
+			.setName(getTranslation('settings.showMenuItems', lang))
+			.setDesc(getTranslation('settings.showMenuItemsDesc', lang))
+			.addToggle(toggle => toggle
+				.setValue(this.plugin.settings.showMenuItems)
+				.onChange(async (value: boolean) => {
+					this.plugin.settings.showMenuItems = value;
+					await this.plugin.saveSettings();
 				}));
 
 		new Setting(containerEl)

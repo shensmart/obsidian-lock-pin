@@ -16,7 +16,7 @@ If your plugin does not need CSS, delete this file.
     cursor: pointer;
     opacity: 0.8;
     font-size: 14px;
-    display: inline-flex;
+    display: inline-flex !important;
     align-items: center;
     justify-content: center;
     width: 16px;
@@ -25,6 +25,7 @@ If your plugin does not need CSS, delete this file.
     z-index: 1;
     user-select: none;
     -webkit-user-select: none;
+    visibility: visible !important;
 }
 
 .lock-pin-icon:hover {
@@ -56,6 +57,7 @@ If your plugin does not need CSS, delete this file.
     position: relative;
     display: flex;
     align-items: center;
+    gap: 4px;
 }
 
 .workspace-tab-header-tab-close {
@@ -68,4 +70,5 @@ If your plugin does not need CSS, delete this file.
 .workspace-tab-header .lock-pin-icon {
     display: inline-flex !important;
     visibility: visible !important;
+    opacity: 1 !important;
 }

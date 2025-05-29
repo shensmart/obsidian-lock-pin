@@ -1,18 +1,20 @@
 export const translations = {
     en: {
         toggleLock: 'Toggle lock status',
-        lock: 'Lock',
-        unlock: 'Unlock',
+        lock: 'Lock Pin',
+        unlock: 'Unlock Pin',
         forceLock: 'Force lock mode',
         forceLockEnabled: 'Force lock mode enabled',
         forceLockDisabled: 'Force lock mode disabled',
-        tabLocked: 'Tab locked',
-        tabUnlocked: 'Tab unlocked',
-        cannotCloseLocked: 'This tab is locked. Unlock it first to close.',
+        tabLocked: 'Tab locked pin',
+        tabUnlocked: 'Tab unlocked pin',
+        cannotCloseLocked: 'This tab is locked pin. Unlock it first to close.',
         settings: {
             title: 'Lock Pin Settings',
             language: 'Language',
             languageDesc: 'Choose your preferred language',
+            showMenuItems: 'Show menu items',
+            showMenuItemsDesc: 'Show lock/unlock options in the context menu',
             showNotifications: 'Show notifications',
             showNotificationsDesc: 'Show notifications when locking/unlocking tabs',
             forceLockMode: 'Force lock mode',
@@ -21,22 +23,24 @@ export const translations = {
     },
     zh: {
         toggleLock: '切换锁定状态',
-        lock: '锁定',
-        unlock: '解锁',
+        lock: '固定标签页',
+        unlock: '解除固定标签页',
         forceLock: '强制锁定模式',
         forceLockEnabled: '已启用强制锁定模式',
         forceLockDisabled: '已禁用强制锁定模式',
-        tabLocked: '标签页已锁定',
-        tabUnlocked: '标签页已解锁',
-        cannotCloseLocked: '此标签页已锁定，请先解锁后再关闭。',
+        tabLocked: '标签页已固定',
+        tabUnlocked: '标签页已解除固定',
+        cannotCloseLocked: '此标签页已固定，请先解除后再关闭。',
         settings: {
-            title: '标签页锁定设置',
+            title: '标签页固定设置',
             language: '语言',
             languageDesc: '选择您偏好的语言',
+            showMenuItems: '显示菜单项',
+            showMenuItemsDesc: '在右键菜单中显示固定/解除固定选项',
             showNotifications: '显示通知',
-            showNotificationsDesc: '锁定/解锁标签页时显示通知',
-            forceLockMode: '强制锁定模式',
-            forceLockModeDesc: '启用更强的锁定机制，使用不同的图标'
+            showNotificationsDesc: '固定/解除固定标签页时显示通知',
+            forceLockMode: '强制固定模式',
+            forceLockModeDesc: '启用更强的固定机制，使用不同的图标'
         }
     }
 };
