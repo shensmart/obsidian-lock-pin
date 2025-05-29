@@ -34,9 +34,7 @@ export default class LockPinPlugin extends Plugin {
 		await this.loadSettings();
 		this.app.workspace.onLayoutReady(() => {
 			const files = this.app.vault.getFiles().map(f => f.path);
-			this.logDebug('系统文件为', files);
 			this.lockedFileSet = new Set(this.settings.lockedFiles.filter(path => files.includes(path)));
-			this.logDebug('lockedFileSet', this.lockedFileSet);
 			if (this.lockedFileSet.size !== this.settings.lockedFiles.length) {
 				this.settings.lockedFiles = Array.from(this.lockedFileSet);
 				this.saveSettings();
@@ -57,10 +55,10 @@ export default class LockPinPlugin extends Plugin {
 		        const targetLeaf = allLeaves.find(leaf => {
 		            const v = leaf.view;
 		            const f = v instanceof MarkdownView ? v.file : null;
-		            return f && f.path === file.path && plugin.lockedFileSet.has(f.path);
+		            return f && f.path === file.path;
 		        });
 		        if (targetLeaf) {
-		            plugin.logDebug('找到已打开的锁定标签页，激活目标标签', { file: file.path });
+		            plugin.logDebug('找到已打开的标签页，激活目标标签', { file: file.path });
 		            plugin.app.workspace.setActiveLeaf(targetLeaf);
 		            return targetLeaf;
 		        }
