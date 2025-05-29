@@ -353,9 +353,13 @@ export default class LockPinPlugin extends Plugin {
 
 	async loadSettings() {
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+		// 启动时同步lockedFiles到lockedFileSet
+		this.lockedFileSet = new Set(this.settings.lockedFiles);
 	}
 
 	async saveSettings() {
+		// 保存前同步lockedFileSet到lockedFiles
+		this.settings.lockedFiles = Array.from(this.lockedFileSet);
 		await this.saveData(this.settings);
 	}
 
