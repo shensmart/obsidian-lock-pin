@@ -266,7 +266,7 @@ export default class LockPinPlugin extends Plugin {
 		return id;
 	}
 
-	private toggleLock(leaf: WorkspaceLeaf) {
+	private async toggleLock(leaf: WorkspaceLeaf) {
 		const view = leaf.view;
 		const file = view instanceof MarkdownView ? view.file : null;
 		this.logDebug('toggleLock called', {leaf, viewType: view.getViewType(), file, filePath: file?.path});
@@ -281,7 +281,7 @@ export default class LockPinPlugin extends Plugin {
 		if (this.settings.showNotifications) {
 			new Notice(getTranslation(isLocked ? 'tabUnlocked' : 'tabLocked', this.settings.language));
 		}
-		this.saveSettings();
+		await this.saveSettings();
 		this.updateTabIcons();
 	}
 
