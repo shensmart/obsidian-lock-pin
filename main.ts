@@ -42,8 +42,9 @@ export default class LockPinPlugin extends Plugin {
 		WorkspaceLeaf.prototype.openFile = async function(file, ...args) {
 			const currentFile = this.view instanceof MarkdownView ? this.view.file : null;
 			if (currentFile && plugin.settings.lockedFiles.includes(currentFile.path) && (!file || file.path !== currentFile.path)) {
-				plugin.logDebug('拦截到锁定文件被覆盖，自动新建标签页打开', {locked: currentFile.path, toOpen: file?.path});
-				plugin.app.workspace.createLeafBySplit(this).openFile(file);
+				plugin.logDebug('拦截到锁定文件被覆盖，自动新建标签页（不分栏）打开', {locked: currentFile.path, toOpen: file?.path});
+				const newLeaf = plugin.app.workspace.getLeaf('tab');
+				newLeaf.openFile(file);
 				if (plugin.settings.showNotifications) {
 					new Notice(getTranslation('openedInNewTab', plugin.settings.language));
 				}
