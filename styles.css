@@ -15,7 +15,6 @@ If your plugin does not need CSS, delete this file.
     margin-left: 4px;
     cursor: pointer;
     opacity: 0.8;
-    font-size: 14px;
     display: inline-flex !important;
     align-items: center;
     justify-content: center;
@@ -26,14 +25,16 @@ If your plugin does not need CSS, delete this file.
     user-select: none;
     -webkit-user-select: none;
     visibility: visible !important;
+    color: var(--text-muted);
 }
 
 .lock-pin-icon:hover {
     opacity: 1;
+    color: var(--text-normal);
 }
 
 .lock-pin-locked {
-    color: var(--text-accent);
+    color: var(--text-accent) !important;
 }
 
 /* Force lock mode styling */
@@ -71,4 +72,11 @@ If your plugin does not need CSS, delete this file.
     display: inline-flex !important;
     visibility: visible !important;
     opacity: 1 !important;
+}
+
+/* SVG icon styling */
+.lock-pin-icon svg {
+    width: 16px;
+    height: 16px;
+    stroke: currentColor;
 }

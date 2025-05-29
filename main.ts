@@ -8,18 +8,19 @@ interface LockPinSettings {
 	forceMode: boolean;
 	language: string;
 	showMenuItems: boolean;
+	lockedTabs: string[]; // 存储锁定的标签页ID
 }
 
 const DEFAULT_SETTINGS: LockPinSettings = {
 	showNotifications: true,
 	forceMode: false,
 	language: navigator.language.startsWith('zh') ? 'zh' : 'en',
-	showMenuItems: true
+	showMenuItems: true,
+	lockedTabs: []
 }
 
 export default class LockPinPlugin extends Plugin {
 	settings: LockPinSettings;
-	lockedTabs: Set<string> = new Set();
 	private originalDetachMethod: any = null;
 
 	async onload() {
@@ -74,7 +75,7 @@ export default class LockPinPlugin extends Plugin {
 			this.app.workspace.on('file-menu', (menu, file) => {
 				if (this.settings.showMenuItems) {
 					menu.addItem((item) => {
-						const isLocked = this.lockedTabs.has(this.getLeafId(this.app.workspace.activeLeaf!));
+						const isLocked = this.isTabLocked(this.app.workspace.activeLeaf!);
 						item.setTitle(getTranslation(isLocked ? 'unlock' : 'lock', this.settings.language))
 							.setIcon(isLocked ? 'unlock' : 'lock')
 							.onClick(() => {
@@ -107,12 +108,17 @@ export default class LockPinPlugin extends Plugin {
 		this.removeTabIcons();
 	}
 
+	private isTabLocked(leaf: WorkspaceLeaf): boolean {
+		const id = this.getLeafId(leaf);
+		return this.settings.lockedTabs.includes(id);
+	}
+
 	private patchLeafDetach() {
 		const plugin = this;
 		
 		WorkspaceLeaf.prototype.detach = function() {
 			const id = plugin.getLeafId(this);
-			if (plugin.lockedTabs.has(id)) {
+			if (plugin.isTabLocked(this)) {
 				if (plugin.settings.showNotifications) {
 					new Notice(getTranslation('cannotCloseLocked', plugin.settings.language));
 				}
@@ -136,8 +142,7 @@ export default class LockPinPlugin extends Plugin {
 			if (tabEl) {
 				const leaf = this.getLeafFromTabElement(tabEl);
 				if (leaf) {
-					const id = this.getLeafId(leaf);
-					if (this.lockedTabs.has(id)) {
+					if (this.isTabLocked(leaf)) {
 						// This is a locked tab, prevent closing
 						event.stopPropagation();
 						event.preventDefault();
@@ -169,14 +174,15 @@ export default class LockPinPlugin extends Plugin {
 
 	private toggleLock(leaf: WorkspaceLeaf) {
 		const id = this.getLeafId(leaf);
+		const isLocked = this.isTabLocked(leaf);
 		
-		if (this.lockedTabs.has(id)) {
-			this.lockedTabs.delete(id);
+		if (isLocked) {
+			this.settings.lockedTabs = this.settings.lockedTabs.filter(tabId => tabId !== id);
 			if (this.settings.showNotifications) {
 				new Notice(getTranslation('tabUnlocked', this.settings.language));
 			}
 		} else {
-			this.lockedTabs.add(id);
+			this.settings.lockedTabs.push(id);
 			if (this.settings.showNotifications) {
 				new Notice(getTranslation('tabLocked', this.settings.language));
 			}
@@ -197,19 +203,20 @@ export default class LockPinPlugin extends Plugin {
 			const leaf = this.getLeafFromTabElement(tab);
 			if (!leaf) return;
 			
-			const id = this.getLeafId(leaf);
-			const isLocked = this.lockedTabs.has(id);
+			const isLocked = this.isTabLocked(leaf);
 			
-			const lockIcon = document.createElement('span');
+			const lockIcon = document.createElement('div');
 			lockIcon.className = `lock-pin-icon ${isLocked ? 'lock-pin-locked' : ''}`;
 			
 			// Use different icons based on force mode
 			if (this.settings.forceMode && isLocked) {
 				lockIcon.setAttribute('aria-label', getTranslation('forceLock', this.settings.language));
-				lockIcon.innerHTML = '🔐';
+				lockIcon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>';
 			} else {
 				lockIcon.setAttribute('aria-label', getTranslation(isLocked ? 'unlock' : 'lock', this.settings.language));
-				lockIcon.innerHTML = isLocked ? '🔒' : '🔓';
+				lockIcon.innerHTML = isLocked ? 
+					'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg>' :
+					'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>';
 			}
 			
 			lockIcon.addEventListener('click', (e: Event) => {
