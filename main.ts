@@ -110,7 +110,7 @@ export default class LockPinPlugin extends Plugin {
 			const id = plugin.getLeafId(this);
 			if (plugin.lockedTabs.has(id)) {
 				if (plugin.settings.showNotifications) {
-					new Notice('This tab is locked. Unlock it first to close.');
+					new Notice(getTranslation('cannotCloseLocked', plugin.settings.language));
 				}
 				return false;
 			}
@@ -138,7 +138,7 @@ export default class LockPinPlugin extends Plugin {
 						event.stopPropagation();
 						event.preventDefault();
 						if (this.settings.showNotifications) {
-							new Notice('This tab is locked. Unlock it first to close.');
+							new Notice(getTranslation('cannotCloseLocked', this.settings.language));
 						}
 						return false;
 					}

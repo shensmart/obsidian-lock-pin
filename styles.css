@@ -19,6 +19,10 @@ If your plugin does not need CSS, delete this file.
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    width: 16px;
+    height: 16px;
+    position: relative;
+    z-index: 1;
 }
 
 .lock-pin-icon:hover {
@@ -43,4 +47,13 @@ If your plugin does not need CSS, delete this file.
 
 .lock-pin-icon:has(span[aria-label="Force locked tab"]) {
     animation: pulse 2s infinite;
+}
+
+/* Ensure the icon is visible in the tab header */
+.workspace-tab-header {
+    position: relative;
+}
+
+.workspace-tab-header-tab-close {
+    margin-left: 4px;
 }
