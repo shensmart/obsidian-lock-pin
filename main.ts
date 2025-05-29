@@ -1,15 +1,18 @@
 import { App, Editor, MarkdownView, Modal, Notice, Plugin, PluginSettingTab, Setting, WorkspaceLeaf, EventRef, Menu, MenuItem } from 'obsidian';
+import { getTranslation } from './locales';
 
 // Remember to rename these classes and interfaces!
 
 interface LockPinSettings {
 	showNotifications: boolean;
 	forceMode: boolean;
+	language: string;
 }
 
 const DEFAULT_SETTINGS: LockPinSettings = {
 	showNotifications: true,
-	forceMode: false
+	forceMode: false,
+	language: 'en'
 }
 
 export default class LockPinPlugin extends Plugin {
@@ -36,7 +39,7 @@ export default class LockPinPlugin extends Plugin {
 		// Add command to toggle lock status
 		this.addCommand({
 			id: 'toggle-tab-lock',
-			name: 'Toggle lock status of current tab',
+			name: getTranslation('toggleLock', this.settings.language),
 			callback: () => {
 				const activeLeaf = this.app.workspace.activeLeaf;
 				if (activeLeaf) {
@@ -48,12 +51,15 @@ export default class LockPinPlugin extends Plugin {
 		// Add command to toggle force mode
 		this.addCommand({
 			id: 'toggle-force-mode',
-			name: 'Toggle force lock mode',
+			name: getTranslation('forceLock', this.settings.language),
 			callback: () => {
 				this.settings.forceMode = !this.settings.forceMode;
 				this.saveSettings();
 				this.updateTabIcons();
-				new Notice(`Force lock mode ${this.settings.forceMode ? 'enabled' : 'disabled'}`);
+				new Notice(getTranslation(
+					this.settings.forceMode ? 'forceLockEnabled' : 'forceLockDisabled',
+					this.settings.language
+				));
 			}
 		});
 
@@ -65,13 +71,13 @@ export default class LockPinPlugin extends Plugin {
 		this.registerEvent(
 			this.app.workspace.on('file-menu', (menu, file) => {
 				menu.addItem((item) => {
-					item.setTitle('Toggle force lock mode')
-						.setIcon(this.settings.forceMode ? 'lock' : 'unlock')
+					const isLocked = this.lockedTabs.has(this.getLeafId(this.app.workspace.activeLeaf!));
+					item.setTitle(getTranslation(isLocked ? 'unlock' : 'lock', this.settings.language))
+						.setIcon(isLocked ? 'unlock' : 'lock')
 						.onClick(() => {
-							this.settings.forceMode = !this.settings.forceMode;
-							this.saveSettings();
-							this.updateTabIcons();
-							new Notice(`Force lock mode ${this.settings.forceMode ? 'enabled' : 'disabled'}`);
+							if (this.app.workspace.activeLeaf) {
+								this.toggleLock(this.app.workspace.activeLeaf);
+							}
 						});
 				});
 			})
@@ -163,12 +169,12 @@ export default class LockPinPlugin extends Plugin {
 		if (this.lockedTabs.has(id)) {
 			this.lockedTabs.delete(id);
 			if (this.settings.showNotifications) {
-				new Notice('Tab unlocked');
+				new Notice(getTranslation('tabUnlocked', this.settings.language));
 			}
 		} else {
 			this.lockedTabs.add(id);
 			if (this.settings.showNotifications) {
-				new Notice('Tab locked');
+				new Notice(getTranslation('tabLocked', this.settings.language));
 			}
 		}
 		
@@ -195,10 +201,10 @@ export default class LockPinPlugin extends Plugin {
 			
 			// Use different icons based on force mode
 			if (this.settings.forceMode && isLocked) {
-				lockIcon.setAttribute('aria-label', 'Force locked tab');
-				lockIcon.innerHTML = '🔐'; // Heavy padlock for force mode
+				lockIcon.setAttribute('aria-label', getTranslation('forceLock', this.settings.language));
+				lockIcon.innerHTML = '🔐';
 			} else {
-				lockIcon.setAttribute('aria-label', isLocked ? 'Unlock tab' : 'Lock tab');
+				lockIcon.setAttribute('aria-label', getTranslation(isLocked ? 'unlock' : 'lock', this.settings.language));
 				lockIcon.innerHTML = isLocked ? '🔒' : '🔓';
 			}
 			
@@ -207,7 +213,13 @@ export default class LockPinPlugin extends Plugin {
 				this.toggleLock(leaf);
 			});
 			
-			tab.appendChild(lockIcon);
+			// Insert the icon before the close button
+			const closeButton = tab.querySelector('.workspace-tab-header-tab-close');
+			if (closeButton) {
+				tab.insertBefore(lockIcon, closeButton);
+			} else {
+				tab.appendChild(lockIcon);
+			}
 		});
 	}
 
@@ -253,13 +265,14 @@ class LockPinSettingTab extends PluginSettingTab {
 
 	display(): void {
 		const containerEl = this.containerEl;
+		const lang = this.plugin.settings.language;
 
 		containerEl.empty();
 		containerEl.createEl('h2', {text: 'Lock Pin Settings'});
 
 		new Setting(containerEl)
-			.setName('Show notifications')
-			.setDesc('Show notifications when locking/unlocking tabs')
+			.setName(getTranslation('settings.showNotifications', lang))
+			.setDesc(getTranslation('settings.showNotificationsDesc', lang))
 			.addToggle(toggle => toggle
 				.setValue(this.plugin.settings.showNotifications)
 				.onChange(async (value: boolean) => {
@@ -268,8 +281,8 @@ class LockPinSettingTab extends PluginSettingTab {
 				}));
 				
 		new Setting(containerEl)
-			.setName('Force lock mode')
-			.setDesc('Enable stronger locking mechanism with a different icon')
+			.setName(getTranslation('settings.forceLockMode', lang))
+			.setDesc(getTranslation('settings.forceLockModeDesc', lang))
 			.addToggle(toggle => toggle
 				.setValue(this.plugin.settings.forceMode)
 				.onChange(async (value: boolean) => {
