@@ -46,6 +46,24 @@ export default class LockPinPlugin extends Plugin {
 			})
 		);
 
+		// 监听文件打开事件，防止锁定文件被覆盖
+		this.registerEvent(
+			this.app.workspace.on('file-open', (file: TFile | null) => {
+				if (!file) return;
+				const activeLeaf = this.app.workspace.activeLeaf;
+				if (!activeLeaf) return;
+				const view = activeLeaf.view;
+				const currentFile = view instanceof MarkdownView ? view.file : null;
+				if (currentFile && this.settings.lockedFiles.includes(currentFile.path) && currentFile.path !== file.path) {
+					this.logDebug('锁定文件被激活，点击新文件，自动新建标签页打开', {locked: currentFile.path, toOpen: file.path});
+					// 新建标签页打开新文件
+					this.app.workspace.createLeafBySplit(activeLeaf).openFile(file);
+					// 让原 leaf 继续显示锁定文件，不做切换
+					return false;
+				}
+			})
+		);
+
 		// Add command to toggle lock status
 		this.addCommand({
 			id: 'toggle-tab-lock',
