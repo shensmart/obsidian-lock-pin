@@ -49,7 +49,19 @@ export default class LockPinPlugin extends Plugin {
 		const plugin = this;
 		WorkspaceLeaf.prototype.openFile = async function(file, ...args) {
 			const currentFile = this.view instanceof MarkdownView ? this.view.file : null;
-			if (currentFile && plugin.settings.lockedFiles.includes(currentFile.path) && (!file || file.path !== currentFile.path)) {
+			if (currentFile && plugin.lockedFileSet.has(currentFile.path) && (!file || file.path !== currentFile.path)) {
+				// 检查当前分组是否已有该锁定文件
+				const groupLeaves = plugin.app.workspace.getGroupLeaves(this);
+				const targetLeaf = groupLeaves.find(leaf => {
+					const v = leaf.view;
+					const f = v instanceof MarkdownView ? v.file : null;
+					return f && file && f.path === file.path && plugin.lockedFileSet.has(f.path);
+				});
+				if (targetLeaf) {
+					plugin.logDebug('锁定文件已在当前分组打开，直接激活该标签页', {file: file.path});
+					plugin.app.workspace.setActiveLeaf(targetLeaf);
+					return targetLeaf;
+				}
 				plugin.logDebug('拦截到锁定文件被覆盖，自动新建标签页（不分栏）打开', {locked: currentFile.path, toOpen: file?.path});
 				const newLeaf = plugin.app.workspace.getLeaf('tab');
 				newLeaf.openFile(file);
@@ -354,6 +366,18 @@ export default class LockPinPlugin extends Plugin {
 		
 		const lockedFilePath = this.settings.lockedFiles.find(path => path === file.path);
 		return lockedFilePath === file.path;
+	}
+
+	// 新增：获取当前分组所有leaf的方法
+	getGroupLeaves(leaf: WorkspaceLeaf): WorkspaceLeaf[] {
+		const parent = leaf.parent;
+		const groupLeaves: WorkspaceLeaf[] = [];
+		this.app.workspace.iterateAllLeaves((l: WorkspaceLeaf) => {
+			if (l.parent === parent) {
+				groupLeaves.push(l);
+			}
+		});
+		return groupLeaves;
 	}
 }
 
