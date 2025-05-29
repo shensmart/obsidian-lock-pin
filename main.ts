@@ -24,7 +24,8 @@ const DEFAULT_SETTINGS: LockPinSettings = {
 export default class LockPinPlugin extends Plugin {
 	settings: LockPinSettings;
 	private originalDetachMethod: any = null;
-	private isHandlingLeafChange: boolean = false; // 添加标志位防止循环
+	private isHandlingLeafChange: boolean = false;
+	private recentlyCreatedLeafIds: Set<string> = new Set();
 
 	private logDebug(message: string, data?: any) {
 		console.log(`[LockPin] ${message}`, data || '');
@@ -106,38 +107,30 @@ export default class LockPinPlugin extends Plugin {
 		// 添加文件打开事件监听
 		this.registerEvent(
 			this.app.workspace.on('active-leaf-change', (leaf) => {
-				// 如果正在处理标签页变化，则跳过
-				if (this.isHandlingLeafChange) {
+				if (!leaf) return;
+				const leafId = this.getLeafId(leaf);
+				if (this.recentlyCreatedLeafIds.has(leafId)) {
+					this.logDebug('新建标签页，跳过循环', {leafId});
+					this.recentlyCreatedLeafIds.delete(leafId);
 					return;
 				}
-
-				if (leaf) {
-					const view = leaf.view;
-					const file = view instanceof MarkdownView ? view.file : null;
-					
-					if (file) {
-						this.logDebug('标签页切换', {
-							filePath: file.path,
-							leafId: this.getLeafId(leaf),
-							isLocked: this.isTabLocked(leaf),
-							lockedTabs: this.settings.lockedTabs,
-							lockedTabsMap: this.settings.lockedTabsMap
-						});
-						
-						if (!this.canOpenInLeaf(leaf, file)) {
-							this.logDebug('不能在锁定的标签页中打开，创建新标签页');
-							// 设置标志位，防止循环
-							this.isHandlingLeafChange = true;
-							try {
-								// 如果不能在锁定的标签页中打开，则创建新标签页
-								this.app.workspace.createLeafBySplit(leaf).openFile(file);
-								if (this.settings.showNotifications) {
-									new Notice(getTranslation('openedInNewTab', this.settings.language));
-								}
-							} finally {
-								// 确保标志位被重置
-								this.isHandlingLeafChange = false;
-							}
+				const view = leaf.view;
+				const file = view instanceof MarkdownView ? view.file : null;
+				if (file) {
+					this.logDebug('标签页切换', {
+						filePath: file.path,
+						leafId,
+						isLocked: this.isTabLocked(leaf),
+						lockedTabs: this.settings.lockedTabs,
+						lockedTabsMap: this.settings.lockedTabsMap
+					});
+					if (!this.canOpenInLeaf(leaf, file)) {
+						this.logDebug('不能在锁定的标签页中打开，创建新标签页');
+						const newLeaf = this.app.workspace.createLeafBySplit(leaf);
+						this.recentlyCreatedLeafIds.add(this.getLeafId(newLeaf));
+						newLeaf.openFile(file);
+						if (this.settings.showNotifications) {
+							new Notice(getTranslation('openedInNewTab', this.settings.language));
 						}
 					}
 				}
