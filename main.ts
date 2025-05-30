@@ -377,46 +377,37 @@ export default class LockPinPlugin extends Plugin {
 		this.updateTabIcons();
 	}
 
-	// Make this method public so it can be called from settings
+	// 完全参考iconize插件Toggle Icon in Tabs方式，精准插入锁定图标到tab
 	public updateTabIcons() {
-		// Remove existing icons first
-		this.removeTabIcons();
-		
-		// Add icons to all tabs
-		const tabs = document.querySelectorAll('.workspace-tab-header');
-		
-		tabs.forEach((tab: Element) => {
-			const leaf = this.getLeafFromTabElement(tab);
+		// 先移除所有自己的锁定图标，防止重复
+		document.querySelectorAll('.lock-pin-icon').forEach(el => el.remove());
+
+		// 遍历所有tab-inner
+		document.querySelectorAll('.workspace-tab-header-inner').forEach(tabInner => {
+			const tabHeader = tabInner.closest('.workspace-tab-header');
+			if (!tabHeader) return;
+			const leaf = this.getLeafFromTabElement(tabHeader);
 			if (!leaf) return;
-			
-			const isLocked = this.isTabLocked(leaf);
-			
-			// 只有锁定的标签页才添加图标
-			if (isLocked) {
+			const filePath = this.getLeafFilePath(leaf);
+
+			// 判断是否锁定
+			if (filePath && this.lockedFileSet.has(filePath)) {
+				const statusContainer = tabInner.querySelector('.workspace-tab-header-status-container');
+				if (!statusContainer) return;
+				// 再次移除旧的锁定图标，防止重复
+				statusContainer.querySelectorAll('.lock-pin-icon').forEach(e => e.remove());
+
+				// 创建锁定图标
 				const lockIcon = document.createElement('div');
-				lockIcon.className = 'lock-pin-icon lock-pin-locked';
-				
-				// Use different icons based on force mode
-				if (this.settings.forceMode) {
-					lockIcon.setAttribute('aria-label', getTranslation('forceLock', this.settings.language));
-					lockIcon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>';
-				} else {
-					lockIcon.setAttribute('aria-label', getTranslation('unlock', this.settings.language));
-					lockIcon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg>';
-				}
-				
-				lockIcon.addEventListener('click', (e: Event) => {
+				lockIcon.className = 'workspace-tab-header-status-icon lock-pin-icon';
+				lockIcon.setAttribute('aria-label', this.settings.forceMode ? '强制锁定' : '已锁定');
+				lockIcon.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="svg-icon lucide-lock"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
+				lockIcon.onclick = (e) => {
 					e.stopPropagation();
 					this.toggleLock(leaf);
-				});
-				
-				// Insert the icon before the close button
-				const closeButton = tab.querySelector('.workspace-tab-header-tab-close');
-				if (closeButton) {
-					tab.insertBefore(lockIcon, closeButton);
-				} else {
-					tab.appendChild(lockIcon);
-				}
+				};
+				statusContainer.appendChild(lockIcon);
+				console.log('[LockPin插件] 已为锁定文件插入锁图标', filePath);
 			}
 		});
 	}
