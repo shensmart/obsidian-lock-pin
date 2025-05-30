@@ -50,17 +50,35 @@ export default class LockPinPlugin extends Plugin {
 		WorkspaceLeaf.prototype.openFile = async function(file, ...args) {
 		    // 新增逻辑：检查目标文件是否已被锁定并存在打开的标签页
 		    if (file && plugin.lockedFileSet.has(file.path)) {
+		        // 先查找当前分组内的标签页
+		        const currentGroup = this.parent;
 		        const allLeaves: WorkspaceLeaf[] = [];
 		        plugin.app.workspace.iterateAllLeaves(leaf => allLeaves.push(leaf));
-		        const targetLeaf = allLeaves.find(leaf => {
+		        
+		        // 先尝试在当前分组找
+		        const targetLeafInCurrentGroup = allLeaves.find(leaf => {
+		            const v = leaf.view;
+		            const f = v instanceof MarkdownView ? v.file : null;
+		            return f && f.path === file.path && leaf.parent === currentGroup;
+		        });
+		        
+		        if (targetLeafInCurrentGroup) {
+		            plugin.logDebug('找到当前分组内已打开的标签页，激活', { file: file.path });
+		            plugin.app.workspace.setActiveLeaf(targetLeafInCurrentGroup);
+		            return targetLeafInCurrentGroup;
+		        }
+		        
+		        // 如果当前分组没有，再查找任意分组
+		        const targetLeafInAnyGroup = allLeaves.find(leaf => {
 		            const v = leaf.view;
 		            const f = v instanceof MarkdownView ? v.file : null;
 		            return f && f.path === file.path;
 		        });
-		        if (targetLeaf) {
-		            plugin.logDebug('找到已打开的标签页，激活目标标签', { file: file.path });
-		            plugin.app.workspace.setActiveLeaf(targetLeaf);
-		            return targetLeaf;
+		        
+		        if (targetLeafInAnyGroup) {
+		            plugin.logDebug('找到其他分组已打开的标签页，激活', { file: file.path });
+		            plugin.app.workspace.setActiveLeaf(targetLeafInAnyGroup);
+		            return targetLeafInAnyGroup;
 		        }
 		    }
 		
