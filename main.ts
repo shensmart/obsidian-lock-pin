@@ -423,21 +423,29 @@ export default class LockPinPlugin extends Plugin {
 		document.querySelectorAll('.lock-pin-icon').forEach(el => el.remove());
 	}
 
+	// 通过aria-label和leaf的文件名/标题做匹配，兼容新版Obsidian tab结构
 	private getLeafFromTabElement(tabEl: Element): WorkspaceLeaf | null {
-		// Try to find the leaf associated with a tab element
-		const tabId = tabEl.getAttribute('data-tab-id');
-		if (!tabId) return null;
-		
+		const tabLabel = tabEl.getAttribute('aria-label');
+		if (!tabLabel) return null;
+
 		let foundLeaf: WorkspaceLeaf | null = null;
-		
 		this.app.workspace.iterateAllLeaves((leaf: any) => {
-			const leafId = leaf.id;
-			if (leafId === tabId) {
-				foundLeaf = leaf;
-				return true;
+			if (!leaf.view) return;
+			// markdown文件
+			if (leaf.view.getViewType() === 'markdown' && leaf.view.file) {
+				if (leaf.view.file.basename === tabLabel || leaf.view.file.name === tabLabel) {
+					foundLeaf = leaf;
+					return true;
+				}
+			}
+			// kanban等类型可扩展
+			if (leaf.view.getViewType() === 'kanban' && leaf.view.title) {
+				if (leaf.view.title === tabLabel) {
+					foundLeaf = leaf;
+					return true;
+				}
 			}
 		});
-		
 		return foundLeaf;
 	}
 
