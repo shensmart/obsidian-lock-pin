@@ -17,8 +17,8 @@ If your plugin does not need CSS, delete this file.
     display: flex !important;
     align-items: center !important;
     justify-content: center !important;
-    width: 16px !important;
-    height: 16px !important;
+    width: 20px !important;
+    height: 20px !important;
     cursor: pointer;
     opacity: 0.8;
     position: relative;
@@ -80,4 +80,16 @@ If your plugin does not need CSS, delete this file.
     width: 16px;
     height: 16px;
     stroke: currentColor;
+}
+
+.lock-pin-icon.mod-pinned {
+  position: absolute !important;
+  right: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  width: 16px !important;
+  height: 16px !important;
+  background: transparent;
+  cursor: pointer;
 }
