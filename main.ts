@@ -32,6 +32,8 @@ export default class LockPinPlugin extends Plugin {
 
 	async onload() {
 		await this.loadSettings();
+		
+		// 界面初始化完成时先加载设置
 		this.app.workspace.onLayoutReady(() => {
 			// 加载和清理锁定文件
 			const files = this.app.vault.getFiles().map(f => f.path);
@@ -42,8 +44,20 @@ export default class LockPinPlugin extends Plugin {
 				this.saveSettings();
 			}
 			
-			// 扫描所有已打开标签页并记录日志，帮助调试
+			// 立即进行一次扫描
 			this.scanAllOpenLeaves();
+			
+			// 延迟 2 秒再次扫描，确保所有标签页都加载完毕
+			setTimeout(() => {
+				this.logDebug('延迟扫描标签页');
+				this.scanAllOpenLeaves();
+				
+				// 再延迟 3 秒进行最后一次扫描
+				setTimeout(() => {
+					this.logDebug('最终扫描标签页');
+					this.scanAllOpenLeaves();
+				}, 3000);
+			}, 2000);
 		});
 		
 		// Save original detach method
@@ -467,9 +481,22 @@ export default class LockPinPlugin extends Plugin {
 			return this.lockedFileSet.has(view.file.path);
 		});
 		
-		this.logDebug('启动时扫描到的所有标签页', {
+		// 检查并记录锁定文件是否都能找到对应的标签页
+		const missingLockedFiles = [];
+		for (const lockedPath of this.lockedFileSet) {
+			const found = allLeaves.some(leaf => {
+				const view = leaf.view as MarkdownView;
+				return view.file?.path === lockedPath;
+			});
+			if (!found) {
+				missingLockedFiles.push(lockedPath);
+			}
+		}
+		
+		this.logDebug('扫描到的标签页', {
 			totalMarkdownLeaves: allLeaves.length,
 			lockedLeaves: lockedOpenLeaves.length,
+			lockedFiles: this.settings.lockedFiles.length,
 			allFilePaths: allLeaves.map(l => {
 				const view = l.view as MarkdownView;
 				return view.file?.path;
@@ -477,7 +504,8 @@ export default class LockPinPlugin extends Plugin {
 			lockedFilePaths: lockedOpenLeaves.map(l => {
 				const view = l.view as MarkdownView;
 				return view.file?.path;
-			})
+			}),
+			missingLockedFiles: missingLockedFiles
 		});
 	}
 }
