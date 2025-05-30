@@ -377,22 +377,28 @@ export default class LockPinPlugin extends Plugin {
 		this.updateTabIcons();
 	}
 
-	// 完全参考iconize插件Toggle Icon in Tabs方式，精准插入锁定图标到tab
+	// 完全参考iconize插件Toggle Icon in Tabs方式，精准插入锁定图标到tab，并增加详细日志
 	public updateTabIcons() {
+		console.log('[LockPin插件] updateTabIcons调用，当前lockedFileSet:', Array.from(this.lockedFileSet));
 		// 先移除所有自己的锁定图标，防止重复
 		document.querySelectorAll('.lock-pin-icon').forEach(el => el.remove());
 
 		// 遍历所有tab-inner
-		document.querySelectorAll('.workspace-tab-header-inner').forEach(tabInner => {
+		document.querySelectorAll('.workspace-tab-header-inner').forEach((tabInner, idx) => {
+			console.log(`[LockPin插件] 检查tab-inner[${idx}]`, tabInner);
 			const tabHeader = tabInner.closest('.workspace-tab-header');
+			console.log(`[LockPin插件] tabHeader:`, tabHeader);
 			if (!tabHeader) return;
 			const leaf = this.getLeafFromTabElement(tabHeader);
+			console.log(`[LockPin插件] leaf:`, leaf);
 			if (!leaf) return;
 			const filePath = this.getLeafFilePath(leaf);
+			console.log(`[LockPin插件] filePath:`, filePath);
 
 			// 判断是否锁定
 			if (filePath && this.lockedFileSet.has(filePath)) {
 				const statusContainer = tabInner.querySelector('.workspace-tab-header-status-container');
+				console.log(`[LockPin插件] statusContainer:`, statusContainer);
 				if (!statusContainer) return;
 				// 再次移除旧的锁定图标，防止重复
 				statusContainer.querySelectorAll('.lock-pin-icon').forEach(e => e.remove());
