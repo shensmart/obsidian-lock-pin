@@ -22,13 +22,10 @@ const DEFAULT_SETTINGS: LockPinSettings = {
 export default class LockPinPlugin extends Plugin {
 	settings: LockPinSettings;
 	lockedFileSet: Set<string> = new Set(); // 运行时用Set
+	lockedLeafMap: Map<string, WorkspaceLeaf> = new Map(); // 跟踪锁定文件对应的标签页
 	private originalDetachMethod: any = null;
 	private isHandlingLeafChange: boolean = false;
 	private recentlyCreatedLeafIds: Set<string> = new Set();
-
-	private logDebug(message: string, data?: any) {
-		console.log(`[LockPin] ${message}`, data || '');
-	}
 
 	async onload() {
 		await this.loadSettings();
@@ -37,7 +34,6 @@ export default class LockPinPlugin extends Plugin {
 		this.app.workspace.onLayoutReady(() => {
 			// 加载和清理锁定文件
 			const files = this.app.vault.getFiles().map(f => f.path);
-			this.logDebug('系统文件为', files);
 			this.lockedFileSet = new Set(this.settings.lockedFiles.filter(path => files.includes(path)));
 			if (this.lockedFileSet.size !== this.settings.lockedFiles.length) {
 				this.settings.lockedFiles = Array.from(this.lockedFileSet);
@@ -47,17 +43,27 @@ export default class LockPinPlugin extends Plugin {
 			// 立即进行一次扫描
 			this.scanAllOpenLeaves();
 			
-			// 延迟 2 秒再次扫描，确保所有标签页都加载完毕
+			// 多次延迟扫描，确保所有标签页都加载完毕
 			setTimeout(() => {
-				this.logDebug('延迟扫描标签页');
 				this.scanAllOpenLeaves();
 				
-				// 再延迟 3 秒进行最后一次扫描
 				setTimeout(() => {
-					this.logDebug('最终扫描标签页');
 					this.scanAllOpenLeaves();
-				}, 3000);
-			}, 2000);
+					
+					setTimeout(() => {
+						this.scanAllOpenLeaves();
+						
+						setTimeout(() => {
+							this.scanAllOpenLeaves();
+							
+							// 最后一次扫描后，打开丢失的锁定文件
+							setTimeout(() => {
+								this.openMissingLockedFiles();
+							}, 1000);
+						}, 1000);
+					}, 1000);
+				}, 500);
+			}, 500);
 		});
 		
 		// Save original detach method
@@ -74,14 +80,15 @@ export default class LockPinPlugin extends Plugin {
 		    // 增加短延迟，确保标签页完全加载
 		    await new Promise(resolve => setTimeout(resolve, 10));
 		    
-		    plugin.logDebug('拦截到openFile调用', { 
-		        filePath: file.path, 
-		        isLocked: plugin.lockedFileSet.has(file.path),
-		        currentLeafPath: plugin.getLeafId(this)
-		    });
-		    
-		    // 1. 如果是锁定文件，先查找已打开的标签页
+		    // 1. 如果是锁定文件，优先检查 lockedLeafMap
 		    if (plugin.lockedFileSet.has(file.path)) {
+		        const trackedLeaf = plugin.lockedLeafMap.get(file.path);
+		        if (trackedLeaf && trackedLeaf.view && plugin.isLeafValid(trackedLeaf)) {
+		            plugin.app.workspace.setActiveLeaf(trackedLeaf, { focus: true });
+		            return trackedLeaf;
+		        }
+		        
+		        // 如果 lockedLeafMap 中没有或无效，再查找所有标签页
 		        const currentGroup = this.parent;
 		        const allLeaves: WorkspaceLeaf[] = [];
 		        
@@ -90,11 +97,6 @@ export default class LockPinPlugin extends Plugin {
 		            if (leaf.view instanceof MarkdownView && leaf.view.file) {
 		                allLeaves.push(leaf);
 		            }
-		        });
-		        
-		        plugin.logDebug('查找到的所有MarkdownView标签页', { 
-		            count: allLeaves.length,
-		            allFilePaths: allLeaves.map(l => (l.view instanceof MarkdownView) ? l.view.file?.path : null)
 		        });
 		        
 		        // 先找当前分组内的匹配标签页
@@ -106,10 +108,6 @@ export default class LockPinPlugin extends Plugin {
 		        });
 		        
 		        if (targetInSameGroup) {
-		            plugin.logDebug('找到当前分组内已打开的标签页，激活', { 
-		                file: file.path, 
-		                leafPath: plugin.getLeafId(targetInSameGroup)
-		            });
 		            plugin.app.workspace.setActiveLeaf(targetInSameGroup, { focus: true });
 		            return targetInSameGroup;
 		        }
@@ -123,25 +121,14 @@ export default class LockPinPlugin extends Plugin {
 		        });
 		        
 		        if (targetInOtherGroups) {
-		            plugin.logDebug('找到其他分组已打开的标签页，激活', { 
-		                file: file.path, 
-		                leafPath: plugin.getLeafId(targetInOtherGroups)
-		            });
 		            plugin.app.workspace.setActiveLeaf(targetInOtherGroups, { focus: true });
 		            return targetInOtherGroups;
 		        }
-		        
-		        // 如果是锁定文件但没找到已打开标签页，正常新建打开
-		        plugin.logDebug('未找到已打开的锁定文件，正常打开', { file: file.path });
 		    }
 		    
 		    // 2. 如果当前标签页是锁定的，且尝试打开不同文件，则新建标签页
 		    const currentFile = this.view instanceof MarkdownView ? this.view.file : null;
 		    if (currentFile && plugin.lockedFileSet.has(currentFile.path) && file.path !== currentFile.path) {
-		        plugin.logDebug('拦截到锁定文件被覆盖，自动新建标签页（不分栏）打开', { 
-		            locked: currentFile.path, 
-		            toOpen: file.path 
-		        });
 		        const newLeaf = plugin.app.workspace.getLeaf('tab');
 		        await newLeaf.openFile(file, ...args);
 		        if (plugin.settings.showNotifications) {
@@ -170,14 +157,37 @@ export default class LockPinPlugin extends Plugin {
 				if (!file) return;
 				const activeLeaf = this.app.workspace.activeLeaf;
 				if (!activeLeaf) return;
+				
+				// 更新锁定标签页映射
+				if (this.lockedFileSet.has(file.path)) {
+					this.lockedLeafMap.set(file.path, activeLeaf);
+				}
+				
 				const view = activeLeaf.view;
 				const currentFile = view instanceof MarkdownView ? view.file : null;
 				if (currentFile && this.settings.lockedFiles.includes(currentFile.path) && currentFile.path !== file.path) {
-					this.logDebug('锁定文件被激活，点击新文件，自动新建标签页打开', {locked: currentFile.path, toOpen: file.path});
 					// 新建标签页打开新文件
 					this.app.workspace.createLeafBySplit(activeLeaf).openFile(file);
 					// 让原 leaf 继续显示锁定文件，不做切换
 					return false;
+				}
+			})
+		);
+
+		// 注册文件打开监听器，主动跟踪锁定文件的标签页
+		this.registerEvent(
+			this.app.workspace.on('file-open', (file: TFile | null) => {
+				if (!file) return;
+				
+				// 检查当前活跃的标签页
+				const activeLeaf = this.app.workspace.activeLeaf;
+				if (!activeLeaf || !(activeLeaf.view instanceof MarkdownView)) return;
+				
+				const filePath = file.path;
+				
+				// 如果是锁定文件，记录其标签页
+				if (this.lockedFileSet.has(filePath)) {
+					this.lockedLeafMap.set(filePath, activeLeaf);
 				}
 			})
 		);
@@ -242,20 +252,12 @@ export default class LockPinPlugin extends Plugin {
 		this.registerEvent(
 			this.app.workspace.on('active-leaf-change', (leaf) => {
 				if (!leaf) return;
-				const leafId = this.getLeafId(leaf);
 				const view = leaf.view;
 				const file = view instanceof MarkdownView ? view.file : null;
 				if (file) {
-					this.logDebug('标签页切换', {
-						filePath: file.path,
-						leafId,
-						isLocked: this.isTabLocked(leaf),
-						lockedFiles: this.settings.lockedFiles
-					});
 					if (this.isTabLocked(leaf)) {
 						const lockedPath = this.settings.lockedFiles.find(path => path === file.path);
 						if (lockedPath && lockedPath !== file.path) {
-							this.logDebug('锁定标签页尝试打开不同文件，创建新标签页并阻止循环');
 							const newLeaf = this.app.workspace.createLeafBySplit(leaf);
 							newLeaf.openFile(file);
 							if (this.settings.showNotifications) {
@@ -280,19 +282,38 @@ export default class LockPinPlugin extends Plugin {
 		
 		// Clean up
 		this.removeTabIcons();
+		this.lockedLeafMap.clear();
 	}
 
 	private isTabLocked(leaf: WorkspaceLeaf): boolean {
-		const view = leaf.view;
-		const file = view instanceof MarkdownView ? view.file : null;
-		return !!(file && this.lockedFileSet.has(file.path));
+		// 先尝试从 MarkdownView 获取文件路径
+		if (leaf.view instanceof MarkdownView) {
+			const file = leaf.view.file;
+			if (file && this.lockedFileSet.has(file.path)) {
+				return true;
+			}
+		}
+		
+		// 如果不是 MarkdownView 或没有找到文件，尝试从视图状态获取
+		try {
+			const state = leaf.getViewState();
+			if (state && state.state && typeof state.state.file === 'string') {
+				const filePath = state.state.file;
+				if (this.lockedFileSet.has(filePath)) {
+					return true;
+				}
+			}
+		} catch (e) {
+			// 忽略错误
+		}
+		
+		return false;
 	}
 
 	private patchLeafDetach() {
 		const plugin = this;
 		
 		WorkspaceLeaf.prototype.detach = function() {
-			const id = plugin.getLeafId(this);
 			if (plugin.isTabLocked(this)) {
 				if (plugin.settings.showNotifications) {
 					new Notice(getTranslation('cannotCloseLocked', plugin.settings.language));
@@ -350,13 +371,14 @@ export default class LockPinPlugin extends Plugin {
 	private async toggleLock(leaf: WorkspaceLeaf) {
 		const view = leaf.view;
 		const file = view instanceof MarkdownView ? view.file : null;
-		this.logDebug('toggleLock called', {leaf, viewType: view.getViewType(), file, filePath: file?.path});
 		if (!file) return;
 		const isLocked = this.lockedFileSet.has(file.path);
 		if (isLocked) {
 			this.lockedFileSet.delete(file.path);
+			this.lockedLeafMap.delete(file.path);
 		} else {
 			this.lockedFileSet.add(file.path);
+			this.lockedLeafMap.set(file.path, leaf);
 		}
 		this.settings.lockedFiles = Array.from(this.lockedFileSet);
 		if (this.settings.showNotifications) {
@@ -380,31 +402,32 @@ export default class LockPinPlugin extends Plugin {
 			
 			const isLocked = this.isTabLocked(leaf);
 			
-			const lockIcon = document.createElement('div');
-			lockIcon.className = `lock-pin-icon ${isLocked ? 'lock-pin-locked' : ''}`;
-			
-			// Use different icons based on force mode
-			if (this.settings.forceMode && isLocked) {
-				lockIcon.setAttribute('aria-label', getTranslation('forceLock', this.settings.language));
-				lockIcon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>';
-			} else {
-				lockIcon.setAttribute('aria-label', getTranslation(isLocked ? 'unlock' : 'lock', this.settings.language));
-				lockIcon.innerHTML = isLocked ? 
-					'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg>' :
-					'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>';
-			}
-			
-			lockIcon.addEventListener('click', (e: Event) => {
-				e.stopPropagation();
-				this.toggleLock(leaf);
-			});
-			
-			// Insert the icon before the close button
-			const closeButton = tab.querySelector('.workspace-tab-header-tab-close');
-			if (closeButton) {
-				tab.insertBefore(lockIcon, closeButton);
-			} else {
-				tab.appendChild(lockIcon);
+			// 只有锁定的标签页才添加图标
+			if (isLocked) {
+				const lockIcon = document.createElement('div');
+				lockIcon.className = 'lock-pin-icon lock-pin-locked';
+				
+				// Use different icons based on force mode
+				if (this.settings.forceMode) {
+					lockIcon.setAttribute('aria-label', getTranslation('forceLock', this.settings.language));
+					lockIcon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 10 0v4"></path></svg>';
+				} else {
+					lockIcon.setAttribute('aria-label', getTranslation('unlock', this.settings.language));
+					lockIcon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect><path d="M7 11V7a5 5 0 0 1 9.9-1"></path></svg>';
+				}
+				
+				lockIcon.addEventListener('click', (e: Event) => {
+					e.stopPropagation();
+					this.toggleLock(leaf);
+				});
+				
+				// Insert the icon before the close button
+				const closeButton = tab.querySelector('.workspace-tab-header-tab-close');
+				if (closeButton) {
+					tab.insertBefore(lockIcon, closeButton);
+				} else {
+					tab.appendChild(lockIcon);
+				}
 			}
 		});
 	}
@@ -436,6 +459,9 @@ export default class LockPinPlugin extends Plugin {
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
 		// 启动时同步lockedFiles到lockedFileSet
 		this.lockedFileSet = new Set(this.settings.lockedFiles);
+		
+		// 清理锁定文件映射
+		this.lockedLeafMap.clear();
 	}
 
 	async saveSettings() {
@@ -445,7 +471,6 @@ export default class LockPinPlugin extends Plugin {
 	}
 
 	private canOpenInLeaf(leaf: WorkspaceLeaf, file: TFile): boolean {
-		const id = this.getLeafId(leaf);
 		if (!this.isTabLocked(leaf)) {
 			return true;
 		}
@@ -454,7 +479,7 @@ export default class LockPinPlugin extends Plugin {
 		return lockedFilePath === file.path;
 	}
 
-	// 新增：获取当前分组所有leaf的方法
+	// 获取当前分组所有leaf的方法
 	getGroupLeaves(leaf: WorkspaceLeaf): WorkspaceLeaf[] {
 		const parent = leaf.parent;
 		const groupLeaves: WorkspaceLeaf[] = [];
@@ -466,47 +491,182 @@ export default class LockPinPlugin extends Plugin {
 		return groupLeaves;
 	}
 
-	// 新增方法：扫描所有已打开标签页并记录日志
+	// 新增：判断标签页是否有效
+	private isLeafValid(leaf: WorkspaceLeaf): boolean {
+		try {
+			// 检查是否能访问基本属性，如果抛出异常说明标签页无效
+			if (!leaf || !leaf.view) return false;
+			const viewType = leaf.view.getViewType();
+			return viewType === 'markdown'; // 只考虑 Markdown 视图
+		} catch (e) {
+			return false;
+		}
+	}
+
+	// 修改扫描方法，更全面地检查所有类型的视图
 	private scanAllOpenLeaves() {
 		const allLeaves: WorkspaceLeaf[] = [];
+		
+		// 更全面地收集所有标签页
 		this.app.workspace.iterateAllLeaves(leaf => {
-			if (leaf.view instanceof MarkdownView && leaf.view.file) {
-				allLeaves.push(leaf);
+			// 先检查是否有view
+			if (!leaf.view) return;
+			
+			// 尝试获取文件路径，不管是什么类型的视图
+			let filePath: string | null = null;
+			
+			try {
+				// 如果是MarkdownView
+				if (leaf.view.getViewType() === 'markdown') {
+					const markdownView = leaf.view as any;
+					if (markdownView.file) {
+						filePath = markdownView.file.path;
+					}
+				}
+				
+				// 如果是其他类型的视图，尝试从状态中获取文件路径
+				if (!filePath) {
+					const state = leaf.getViewState();
+					if (state && state.state && typeof state.state.file === 'string') {
+						filePath = state.state.file;
+					}
+				}
+				
+				// 如果找到了文件路径，添加到列表
+				if (filePath) {
+					allLeaves.push(leaf);
+				}
+			} catch (e) {
+				// 忽略错误，继续检查其他标签页
 			}
 		});
 		
+		// 记录锁定标签页
 		const lockedOpenLeaves = allLeaves.filter(leaf => {
-			const view = leaf.view;
-			if (!(view instanceof MarkdownView) || !view.file) return false;
-			return this.lockedFileSet.has(view.file.path);
+			let filePath = null;
+			try {
+				// 尝试从MarkdownView获取文件路径
+				if (leaf.view.getViewType() === 'markdown') {
+					const markdownView = leaf.view as any;
+					if (markdownView.file) {
+						filePath = markdownView.file.path;
+					}
+				}
+				
+				// 如果没有，尝试从状态中获取
+				if (!filePath) {
+					const state = leaf.getViewState();
+					if (state && state.state && typeof state.state.file === 'string') {
+						filePath = state.state.file;
+					}
+				}
+				
+				return filePath && this.lockedFileSet.has(filePath);
+			} catch (e) {
+				return false;
+			}
 		});
 		
-		// 检查并记录锁定文件是否都能找到对应的标签页
-		const missingLockedFiles = [];
-		for (const lockedPath of this.lockedFileSet) {
-			const found = allLeaves.some(leaf => {
-				const view = leaf.view as MarkdownView;
-				return view.file?.path === lockedPath;
-			});
-			if (!found) {
-				missingLockedFiles.push(lockedPath);
+		// 更新 lockedLeafMap
+		for (const leaf of lockedOpenLeaves) {
+			let filePath = null;
+			try {
+				// 尝试从MarkdownView获取文件路径
+				if (leaf.view.getViewType() === 'markdown') {
+					const markdownView = leaf.view as any;
+					if (markdownView.file) {
+						filePath = markdownView.file.path;
+					}
+				}
+				
+				// 如果没有，尝试从状态中获取
+				if (!filePath) {
+					const state = leaf.getViewState();
+					if (state && state.state && typeof state.state.file === 'string') {
+						filePath = state.state.file;
+					}
+				}
+				
+				if (filePath) {
+					this.lockedLeafMap.set(filePath, leaf);
+				}
+			} catch (e) {
+				// 忽略错误
+			}
+		}
+	}
+
+	// 修改打开丢失锁定文件的方法
+	private async openMissingLockedFiles() {
+		// 收集所有已打开的锁定文件路径
+		const openedLockedFiles = new Set<string>();
+		
+		// 更全面地检查所有标签页
+		this.app.workspace.iterateAllLeaves(leaf => {
+			if (!leaf.view) return;
+			
+			let filePath: string | null = null;
+			try {
+				// 尝试从MarkdownView获取文件路径
+				if (leaf.view.getViewType() === 'markdown') {
+					const markdownView = leaf.view as any;
+					if (markdownView.file) {
+						filePath = markdownView.file.path;
+					}
+				}
+				
+				// 如果没有，尝试从状态中获取
+				if (!filePath) {
+					const state = leaf.getViewState();
+					if (state && state.state && typeof state.state.file === 'string') {
+						filePath = state.state.file;
+					}
+				}
+				
+				if (filePath && this.lockedFileSet.has(filePath)) {
+					openedLockedFiles.add(filePath);
+					// 确保已打开的锁定文件被记录
+					this.lockedLeafMap.set(filePath, leaf);
+				}
+			} catch (e) {
+				// 忽略错误
+			}
+		});
+		
+		// 找出丢失的锁定文件
+		const missingLockedFiles: string[] = [];
+		for (const filePath of this.lockedFileSet) {
+			if (!openedLockedFiles.has(filePath)) {
+				missingLockedFiles.push(filePath);
 			}
 		}
 		
-		this.logDebug('扫描到的标签页', {
-			totalMarkdownLeaves: allLeaves.length,
-			lockedLeaves: lockedOpenLeaves.length,
-			lockedFiles: this.settings.lockedFiles.length,
-			allFilePaths: allLeaves.map(l => {
-				const view = l.view as MarkdownView;
-				return view.file?.path;
-			}),
-			lockedFilePaths: lockedOpenLeaves.map(l => {
-				const view = l.view as MarkdownView;
-				return view.file?.path;
-			}),
-			missingLockedFiles: missingLockedFiles
-		});
+		if (missingLockedFiles.length > 0) {
+			// 打开丢失的锁定文件
+			for (const filePath of missingLockedFiles) {
+				try {
+					const file = this.app.vault.getAbstractFileByPath(filePath);
+					if (file && file instanceof TFile) {
+						// 使用 getLeaf('tab') 在新标签页中打开文件
+						const leaf = this.app.workspace.getLeaf('tab');
+						await leaf.openFile(file);
+						
+						// 确保新打开的文件被记录
+						this.lockedLeafMap.set(filePath, leaf);
+						
+						// 添加短暂延迟，确保文件加载完成
+						await new Promise(resolve => setTimeout(resolve, 100));
+					}
+				} catch (error) {
+					// 忽略错误
+				}
+			}
+			
+			// 最后再次扫描，确保所有文件都已打开
+			setTimeout(() => {
+				this.scanAllOpenLeaves();
+			}, 500);
+		}
 	}
 }
 
