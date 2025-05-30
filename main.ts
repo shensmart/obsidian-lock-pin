@@ -33,12 +33,17 @@ export default class LockPinPlugin extends Plugin {
 	async onload() {
 		await this.loadSettings();
 		this.app.workspace.onLayoutReady(() => {
+			// 加载和清理锁定文件
 			const files = this.app.vault.getFiles().map(f => f.path);
+			this.logDebug('系统文件为', files);
 			this.lockedFileSet = new Set(this.settings.lockedFiles.filter(path => files.includes(path)));
 			if (this.lockedFileSet.size !== this.settings.lockedFiles.length) {
 				this.settings.lockedFiles = Array.from(this.lockedFileSet);
 				this.saveSettings();
 			}
+			
+			// 扫描所有已打开标签页并记录日志，帮助调试
+			this.scanAllOpenLeaves();
 		});
 		
 		// Save original detach method
@@ -52,10 +57,13 @@ export default class LockPinPlugin extends Plugin {
 		        return originalOpenFile.apply(this, [file, ...args]);
 		    }
 		    
+		    // 增加短延迟，确保标签页完全加载
+		    await new Promise(resolve => setTimeout(resolve, 10));
+		    
 		    plugin.logDebug('拦截到openFile调用', { 
 		        filePath: file.path, 
 		        isLocked: plugin.lockedFileSet.has(file.path),
-		        currentLeafId: this.id
+		        currentLeafPath: plugin.getLeafId(this)
 		    });
 		    
 		    // 1. 如果是锁定文件，先查找已打开的标签页
@@ -442,6 +450,35 @@ export default class LockPinPlugin extends Plugin {
 			}
 		});
 		return groupLeaves;
+	}
+
+	// 新增方法：扫描所有已打开标签页并记录日志
+	private scanAllOpenLeaves() {
+		const allLeaves: WorkspaceLeaf[] = [];
+		this.app.workspace.iterateAllLeaves(leaf => {
+			if (leaf.view instanceof MarkdownView && leaf.view.file) {
+				allLeaves.push(leaf);
+			}
+		});
+		
+		const lockedOpenLeaves = allLeaves.filter(leaf => {
+			const view = leaf.view;
+			if (!(view instanceof MarkdownView) || !view.file) return false;
+			return this.lockedFileSet.has(view.file.path);
+		});
+		
+		this.logDebug('启动时扫描到的所有标签页', {
+			totalMarkdownLeaves: allLeaves.length,
+			lockedLeaves: lockedOpenLeaves.length,
+			allFilePaths: allLeaves.map(l => {
+				const view = l.view as MarkdownView;
+				return view.file?.path;
+			}),
+			lockedFilePaths: lockedOpenLeaves.map(l => {
+				const view = l.view as MarkdownView;
+				return view.file?.path;
+			})
+		});
 	}
 }
 
