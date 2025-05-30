@@ -380,6 +380,10 @@ export default class LockPinPlugin extends Plugin {
 	// 完全参考iconize插件Toggle Icon in Tabs方式，精准插入锁定图标到tab，并增加详细日志和kanban兼容
 	public updateTabIcons() {
 		console.log('[LockPin插件] updateTabIcons调用，当前lockedFileSet:', Array.from(this.lockedFileSet));
+		// 先恢复所有关闭按钮的显示，防止解锁后X不出现
+		document.querySelectorAll('.workspace-tab-header-inner-close-button').forEach(el => {
+			(el as HTMLElement).style.display = '';
+		});
 		document.querySelectorAll('.lock-pin-icon').forEach(el => el.remove());
 
 		document.querySelectorAll('.workspace-tab-header-inner').forEach((tabInner, idx) => {
@@ -394,7 +398,7 @@ export default class LockPinPlugin extends Plugin {
 			console.log(`[LockPin插件] filePath:`, filePath);
 
 			if (filePath && this.lockedFileSet.has(filePath)) {
-				// 隐藏关闭按钮
+				// 锁定时隐藏关闭按钮
 				const closeBtn = tabInner.querySelector('.workspace-tab-header-inner-close-button');
 				if (closeBtn) (closeBtn as HTMLElement).style.display = 'none';
 
@@ -404,7 +408,6 @@ export default class LockPinPlugin extends Plugin {
 					console.log('[LockPin插件] 未找到statusContainer，自动创建', tabInner);
 					statusContainer = document.createElement('div');
 					statusContainer.className = 'workspace-tab-header-status-container';
-					// 插入到关闭按钮前或末尾
 					const closeBtn2 = tabInner.querySelector('.workspace-tab-header-inner-close-button');
 					if (closeBtn2) {
 						tabInner.insertBefore(statusContainer, closeBtn2);
