@@ -403,11 +403,11 @@ export default class LockPinPlugin extends Plugin {
 				// 再次移除旧的锁定图标，防止重复
 				statusContainer.querySelectorAll('.lock-pin-icon').forEach(e => e.remove());
 
-				// 创建锁定图标
+				// 创建锁定图标，SVG宽高20*20
 				const lockIcon = document.createElement('div');
 				lockIcon.className = 'workspace-tab-header-status-icon lock-pin-icon';
 				lockIcon.setAttribute('aria-label', this.settings.forceMode ? '强制锁定' : '已锁定');
-				lockIcon.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="svg-icon lucide-lock"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>`;
+				lockIcon.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="svg-icon lucide-lock"><rect x="3" y="8" width="14" height="9" rx="2" ry="2"/><path d="M7 8V6a3 3 0 0 1 6 0v2"/></svg>`;
 				lockIcon.onclick = (e) => {
 					e.stopPropagation();
 					this.toggleLock(leaf);
