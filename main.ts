@@ -270,6 +270,20 @@ export default class LockPinPlugin extends Plugin {
 				}
 			})
 		);
+
+		// 注册MutationObserver监听tab容器变化，兼容kanban等插件激活时DOM重绘
+		setTimeout(() => {
+			const tabContainer = document.querySelector('.workspace-tab-header-container');
+			if (tabContainer) {
+				const observer = new MutationObserver(() => {
+					console.log('[LockPin插件] MutationObserver触发，刷新锁定图标');
+					this.updateTabIcons();
+				});
+				observer.observe(tabContainer, { childList: true, subtree: true });
+				this.register(() => observer.disconnect());
+				console.log('[LockPin插件] 已注册MutationObserver监听tab结构变化');
+			}
+		}, 1000);
 	}
 
 	onunload() {
