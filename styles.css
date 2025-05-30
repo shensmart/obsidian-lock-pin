@@ -12,14 +12,15 @@ If your plugin does not need CSS, delete this file.
  */
 
 .lock-pin-icon {
-    margin-left: 4px;
+    margin: 0 0 0 4px !important;
+    padding: 2px !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 16px !important;
+    height: 16px !important;
     cursor: pointer;
     opacity: 0.8;
-    display: inline-flex !important;
-    align-items: center;
-    justify-content: center;
-    width: 16px;
-    height: 16px;
     position: relative;
     z-index: 1;
     user-select: none;
