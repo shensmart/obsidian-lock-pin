@@ -26,6 +26,11 @@ export default class LockPinPlugin extends Plugin {
 	private originalDetachMethod: any = null;
 	private isHandlingLeafChange: boolean = false;
 	private recentlyCreatedLeafIds: Set<string> = new Set();
+	
+	// 添加调试日志方法
+	private logDebug(message: string, data?: any) {
+		console.log(`[LockPin] ${message}`, data || '');
+	}
 
 	async onload() {
 		await this.loadSettings();
@@ -34,6 +39,7 @@ export default class LockPinPlugin extends Plugin {
 		this.app.workspace.onLayoutReady(() => {
 			// 加载和清理锁定文件
 			const files = this.app.vault.getFiles().map(f => f.path);
+			this.logDebug('系统文件为', files);
 			this.lockedFileSet = new Set(this.settings.lockedFiles.filter(path => files.includes(path)));
 			if (this.lockedFileSet.size !== this.settings.lockedFiles.length) {
 				this.settings.lockedFiles = Array.from(this.lockedFileSet);
@@ -80,6 +86,14 @@ export default class LockPinPlugin extends Plugin {
 		    // 增加短延迟，确保标签页完全加载
 		    await new Promise(resolve => setTimeout(resolve, 10));
 		    
+		    // 检查当前标签页类型
+		    const viewType = this.view ? this.view.getViewType() : 'unknown';
+		    plugin.logDebug('拦截到openFile调用', { 
+		        filePath: file.path, 
+		        viewType: viewType,
+		        isLocked: plugin.lockedFileSet.has(file.path)
+		    });
+		    
 		    // 1. 如果是锁定文件，优先检查 lockedLeafMap
 		    if (plugin.lockedFileSet.has(file.path)) {
 		        const trackedLeaf = plugin.lockedLeafMap.get(file.path);
@@ -94,20 +108,32 @@ export default class LockPinPlugin extends Plugin {
 		        
 		        // 收集所有标签页
 		        plugin.app.workspace.iterateAllLeaves(leaf => {
-		            if (leaf.view instanceof MarkdownView && leaf.view.file) {
+		            if (leaf.view) {
 		                allLeaves.push(leaf);
 		            }
+		        });
+		        
+		        plugin.logDebug('查找到的所有标签页', { 
+		            count: allLeaves.length,
+		            allViewTypes: allLeaves.map(l => l.view ? l.view.getViewType() : 'unknown')
 		        });
 		        
 		        // 先找当前分组内的匹配标签页
 		        const sameGroupLeaves = allLeaves.filter(leaf => leaf.parent === currentGroup);
 		        const targetInSameGroup = sameGroupLeaves.find(leaf => {
 		            const view = leaf.view;
-		            if (!(view instanceof MarkdownView) || !view.file) return false;
-		            return view.file.path === file.path;
+		            if (!view) return false;
+		            
+		            // 尝试获取文件路径
+		            let filePath = plugin.getLeafFilePath(leaf);
+		            return filePath === file.path;
 		        });
 		        
 		        if (targetInSameGroup) {
+		            plugin.logDebug('找到当前分组内已打开的标签页，激活', { 
+		                file: file.path, 
+		                viewType: targetInSameGroup.view ? targetInSameGroup.view.getViewType() : 'unknown'
+		            });
 		            plugin.app.workspace.setActiveLeaf(targetInSameGroup, { focus: true });
 		            return targetInSameGroup;
 		        }
@@ -115,20 +141,30 @@ export default class LockPinPlugin extends Plugin {
 		        // 再找其他分组的匹配标签页
 		        const targetInOtherGroups = allLeaves.find(leaf => {
 		            if (leaf.parent === currentGroup) return false; // 跳过当前分组
-		            const view = leaf.view;
-		            if (!(view instanceof MarkdownView) || !view.file) return false;
-		            return view.file.path === file.path;
+		            
+		            // 尝试获取文件路径
+		            let filePath = plugin.getLeafFilePath(leaf);
+		            return filePath === file.path;
 		        });
 		        
 		        if (targetInOtherGroups) {
+		            plugin.logDebug('找到其他分组已打开的标签页，激活', { 
+		                file: file.path, 
+		                viewType: targetInOtherGroups.view ? targetInOtherGroups.view.getViewType() : 'unknown'
+		            });
 		            plugin.app.workspace.setActiveLeaf(targetInOtherGroups, { focus: true });
 		            return targetInOtherGroups;
 		        }
 		    }
 		    
 		    // 2. 如果当前标签页是锁定的，且尝试打开不同文件，则新建标签页
-		    const currentFile = this.view instanceof MarkdownView ? this.view.file : null;
-		    if (currentFile && plugin.lockedFileSet.has(currentFile.path) && file.path !== currentFile.path) {
+		    const currentFilePath = plugin.getLeafFilePath(this);
+		    if (currentFilePath && plugin.lockedFileSet.has(currentFilePath) && file.path !== currentFilePath) {
+		        plugin.logDebug('拦截到锁定文件被覆盖，自动新建标签页打开', { 
+		            locked: currentFilePath, 
+		            toOpen: file.path,
+		            viewType: this.view ? this.view.getViewType() : 'unknown'
+		        });
 		        const newLeaf = plugin.app.workspace.getLeaf('tab');
 		        await newLeaf.openFile(file, ...args);
 		        if (plugin.settings.showNotifications) {
@@ -158,14 +194,20 @@ export default class LockPinPlugin extends Plugin {
 				const activeLeaf = this.app.workspace.activeLeaf;
 				if (!activeLeaf) return;
 				
+				const viewType = activeLeaf.view ? activeLeaf.view.getViewType() : 'unknown';
+				this.logDebug('文件打开事件', {
+					filePath: file.path,
+					viewType: viewType,
+					isLocked: this.lockedFileSet.has(file.path)
+				});
+				
 				// 更新锁定标签页映射
 				if (this.lockedFileSet.has(file.path)) {
 					this.lockedLeafMap.set(file.path, activeLeaf);
 				}
 				
-				const view = activeLeaf.view;
-				const currentFile = view instanceof MarkdownView ? view.file : null;
-				if (currentFile && this.settings.lockedFiles.includes(currentFile.path) && currentFile.path !== file.path) {
+				const currentFilePath = this.getLeafFilePath(activeLeaf);
+				if (currentFilePath && this.settings.lockedFiles.includes(currentFilePath) && currentFilePath !== file.path) {
 					// 新建标签页打开新文件
 					this.app.workspace.createLeafBySplit(activeLeaf).openFile(file);
 					// 让原 leaf 继续显示锁定文件，不做切换
@@ -181,13 +223,18 @@ export default class LockPinPlugin extends Plugin {
 				
 				// 检查当前活跃的标签页
 				const activeLeaf = this.app.workspace.activeLeaf;
-				if (!activeLeaf || !(activeLeaf.view instanceof MarkdownView)) return;
+				if (!activeLeaf || !activeLeaf.view) return;
 				
 				const filePath = file.path;
+				const viewType = activeLeaf.view.getViewType();
 				
 				// 如果是锁定文件，记录其标签页
 				if (this.lockedFileSet.has(filePath)) {
 					this.lockedLeafMap.set(filePath, activeLeaf);
+					this.logDebug('已记录锁定文件标签页', {
+						filePath,
+						viewType: viewType
+					});
 				}
 			})
 		);
@@ -197,9 +244,18 @@ export default class LockPinPlugin extends Plugin {
 			id: 'toggle-tab-lock',
 			name: getTranslation('toggleLock', this.settings.language),
 			callback: () => {
-				const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
-				if (activeView) {
-					this.toggleLock(activeView.leaf);
+				const activeLeaf = this.app.workspace.activeLeaf;
+				if (activeLeaf) {
+					const viewType = activeLeaf.view ? activeLeaf.view.getViewType() : 'unknown';
+					const filePath = this.getLeafFilePath(activeLeaf);
+					
+					this.logDebug('尝试切换锁定状态', {
+						viewType: viewType,
+						filePath: filePath,
+						currentlyLocked: filePath ? this.lockedFileSet.has(filePath) : false
+					});
+					
+					this.toggleLock(activeLeaf);
 				}
 			}
 		});
@@ -252,19 +308,24 @@ export default class LockPinPlugin extends Plugin {
 		this.registerEvent(
 			this.app.workspace.on('active-leaf-change', (leaf) => {
 				if (!leaf) return;
-				const view = leaf.view;
-				const file = view instanceof MarkdownView ? view.file : null;
-				if (file) {
-					if (this.isTabLocked(leaf)) {
-						const lockedPath = this.settings.lockedFiles.find(path => path === file.path);
-						if (lockedPath && lockedPath !== file.path) {
-							const newLeaf = this.app.workspace.createLeafBySplit(leaf);
-							newLeaf.openFile(file);
-							if (this.settings.showNotifications) {
-								new Notice(getTranslation('openedInNewTab', this.settings.language));
-							}
-							return;
+				const viewType = leaf.view ? leaf.view.getViewType() : 'unknown';
+				const filePath = this.getLeafFilePath(leaf);
+				
+				this.logDebug('标签页切换', {
+					filePath: filePath,
+					viewType: viewType,
+					isLocked: filePath ? this.isTabLocked(leaf) : false
+				});
+				
+				if (filePath && this.isTabLocked(leaf)) {
+					const lockedPath = this.settings.lockedFiles.find(path => path === filePath);
+					if (lockedPath && lockedPath !== filePath) {
+						const newLeaf = this.app.workspace.createLeafBySplit(leaf);
+						newLeaf.openFile(this.app.vault.getAbstractFileByPath(filePath) as TFile);
+						if (this.settings.showNotifications) {
+							new Notice(getTranslation('openedInNewTab', this.settings.language));
 						}
+						return;
 					}
 				}
 			})
@@ -286,28 +347,18 @@ export default class LockPinPlugin extends Plugin {
 	}
 
 	private isTabLocked(leaf: WorkspaceLeaf): boolean {
-		// 先尝试从 MarkdownView 获取文件路径
-		if (leaf.view instanceof MarkdownView) {
-			const file = leaf.view.file;
-			if (file && this.lockedFileSet.has(file.path)) {
-				return true;
-			}
-		}
+		// 获取文件路径
+		const filePath = this.getLeafFilePath(leaf);
+		const viewType = leaf.view ? leaf.view.getViewType() : 'unknown';
 		
-		// 如果不是 MarkdownView 或没有找到文件，尝试从视图状态获取
-		try {
-			const state = leaf.getViewState();
-			if (state && state.state && typeof state.state.file === 'string') {
-				const filePath = state.state.file;
-				if (this.lockedFileSet.has(filePath)) {
-					return true;
-				}
-			}
-		} catch (e) {
-			// 忽略错误
-		}
+		// 记录调试信息
+		this.logDebug('检查标签页锁定状态', {
+			filePath: filePath,
+			viewType: viewType,
+			isLocked: filePath ? this.lockedFileSet.has(filePath) : false
+		});
 		
-		return false;
+		return !!(filePath && this.lockedFileSet.has(filePath));
 	}
 
 	private patchLeafDetach() {
@@ -369,17 +420,33 @@ export default class LockPinPlugin extends Plugin {
 	}
 
 	private async toggleLock(leaf: WorkspaceLeaf) {
-		const view = leaf.view;
-		const file = view instanceof MarkdownView ? view.file : null;
-		if (!file) return;
-		const isLocked = this.lockedFileSet.has(file.path);
-		if (isLocked) {
-			this.lockedFileSet.delete(file.path);
-			this.lockedLeafMap.delete(file.path);
-		} else {
-			this.lockedFileSet.add(file.path);
-			this.lockedLeafMap.set(file.path, leaf);
+		const filePath = this.getLeafFilePath(leaf);
+		const viewType = leaf.view ? leaf.view.getViewType() : 'unknown';
+		
+		this.logDebug('toggleLock called', {
+			filePath: filePath,
+			viewType: viewType
+		});
+		
+		if (!filePath) {
+			this.logDebug('无法锁定标签页：找不到文件路径', { viewType });
+			if (this.settings.showNotifications) {
+				new Notice('无法锁定此标签页：找不到文件路径');
+			}
+			return;
 		}
+		
+		const isLocked = this.lockedFileSet.has(filePath);
+		if (isLocked) {
+			this.lockedFileSet.delete(filePath);
+			this.lockedLeafMap.delete(filePath);
+			this.logDebug('文件已解锁', { filePath, viewType });
+		} else {
+			this.lockedFileSet.add(filePath);
+			this.lockedLeafMap.set(filePath, leaf);
+			this.logDebug('文件已锁定', { filePath, viewType });
+		}
+		
 		this.settings.lockedFiles = Array.from(this.lockedFileSet);
 		if (this.settings.showNotifications) {
 			new Notice(getTranslation(isLocked ? 'tabUnlocked' : 'tabLocked', this.settings.language));
@@ -400,7 +467,13 @@ export default class LockPinPlugin extends Plugin {
 			const leaf = this.getLeafFromTabElement(tab);
 			if (!leaf) return;
 			
+			const viewType = leaf.view ? leaf.view.getViewType() : 'unknown';
 			const isLocked = this.isTabLocked(leaf);
+			
+			this.logDebug('更新标签页图标', {
+				viewType: viewType,
+				isLocked: isLocked
+			});
 			
 			// 只有锁定的标签页才添加图标
 			if (isLocked) {
@@ -667,6 +740,69 @@ export default class LockPinPlugin extends Plugin {
 				this.scanAllOpenLeaves();
 			}, 500);
 		}
+	}
+
+	// 获取标签页的文件路径（支持不同类型的视图）
+	private getLeafFilePath(leaf: WorkspaceLeaf): string | null {
+		if (!leaf || !leaf.view) return null;
+		
+		const viewType = leaf.view.getViewType();
+		let filePath: string | null = null;
+		
+		// 先尝试从 MarkdownView 获取文件路径
+		if (viewType === 'markdown') {
+			const view = leaf.view as any;
+			if (view.file) {
+				filePath = view.file.path;
+			}
+		}
+		// 检查是否是 Kanban 视图
+		else if (viewType === 'kanban') {
+			try {
+				// 尝试从 Kanban 视图获取文件路径
+				const state = leaf.getViewState();
+				this.logDebug('Kanban视图状态', { state });
+				
+				if (state && state.state) {
+					const stateObj = state.state as any;
+					// 尝试不同的属性获取文件路径
+					if (typeof stateObj.file === 'string') {
+						filePath = stateObj.file;
+					} else if (stateObj.path && typeof stateObj.path === 'string') {
+						filePath = stateObj.path;
+					} else if (stateObj.filePath && typeof stateObj.filePath === 'string') {
+						filePath = stateObj.filePath;
+					} else if (stateObj.data && typeof stateObj.data === 'object') {
+						const dataObj = stateObj.data as any;
+						if (dataObj.file && typeof dataObj.file === 'string') {
+							filePath = dataObj.file;
+						}
+					}
+				}
+				
+				// 如果找到了文件路径，记录日志
+				if (filePath) {
+					this.logDebug('从Kanban视图获取到文件路径', { filePath });
+				} else {
+					this.logDebug('无法从Kanban视图获取文件路径', { state });
+				}
+			} catch (e) {
+				this.logDebug('获取Kanban文件路径出错', { error: e });
+			}
+		}
+		// 其他类型的视图，尝试从状态中获取
+		else {
+			try {
+				const state = leaf.getViewState();
+				if (state && state.state && typeof state.state.file === 'string') {
+					filePath = state.state.file;
+				}
+			} catch (e) {
+				// 忽略错误
+			}
+		}
+		
+		return filePath;
 	}
 }
 
