@@ -300,6 +300,15 @@ export default class LockPinPlugin extends Plugin {
 				console.log('[LockPin插件] 已注册MutationObserver监听tab结构变化');
 			}
 		}, 1000);
+
+		// 添加调试命令
+		this.addCommand({
+			id: 'debug-kanban-view',
+			name: '调试当前 Kanban 视图',
+			callback: () => {
+				this.debugKanbanView();
+			}
+		});
 	}
 
 	onunload() {
@@ -384,9 +393,14 @@ export default class LockPinPlugin extends Plugin {
 		const filePath = this.getLeafFilePath(leaf);
 		
 		if (!filePath) {
+			const viewType = leaf.view ? leaf.view.getViewType() : '未知';
 			if (this.settings.showNotifications) {
-				new Notice('无法锁定此标签页：找不到文件路径');
+				new Notice(`无法锁定此标签页：找不到文件路径\n视图类型: ${viewType}`);
 			}
+			console.log('[LockPin插件] 无法锁定标签页', {
+				viewType: viewType,
+				leaf: leaf
+			});
 			return;
 		}
 		
@@ -650,19 +664,111 @@ export default class LockPinPlugin extends Plugin {
 				return view.file.path;
 			}
 		}
-		// kanban等类型可扩展
+		// kanban类型
 		else if (leaf.view.getViewType() === 'kanban') {
 			const view = leaf.view as any;
-			if (view.title) {
-				// 尝试从标题中提取文件路径
-				const title = view.title;
-				const file = this.app.workspace.getActiveFile();
-				if (file && file.basename === title) {
-					return file.path;
+			console.log('[LockPin插件] Kanban视图结构:', {
+				hasFile: !!view.file,
+				filePath: view.filePath,
+				title: view.title,
+				hasContainerEl: !!view.containerEl,
+				hasComponent: !!view.component
+			});
+			
+			// 尝试多种方式获取 kanban 的文件路径
+			// 1. 通过 file 属性
+			if (view.file && view.file.path) {
+				console.log('[LockPin插件] 通过file属性获取Kanban文件路径:', view.file.path);
+				return view.file.path;
+			}
+			
+			// 2. 通过 filePath 属性
+			if (view.filePath) {
+				console.log('[LockPin插件] 通过filePath属性获取Kanban文件路径:', view.filePath);
+				return view.filePath;
+			}
+			
+			// 3. 通过 containerEl 查找数据属性
+			if (view.containerEl) {
+				const kanbanEl = view.containerEl.querySelector('.kanban-plugin__board');
+				if (kanbanEl) {
+					const filePath = kanbanEl.getAttribute('data-file-path');
+					if (filePath) {
+						console.log('[LockPin插件] 通过DOM属性获取Kanban文件路径:', filePath);
+						return filePath;
+					}
 				}
 			}
+			
+			// 4. 通过 component 属性
+			if (view.component && view.component.props && view.component.props.filePath) {
+				console.log('[LockPin插件] 通过component属性获取Kanban文件路径:', view.component.props.filePath);
+				return view.component.props.filePath;
+			}
+			
+			// 5. 通过 title 属性找到对应的文件
+			if (view.title) {
+				const files = this.app.vault.getMarkdownFiles();
+				const matchingFile = files.find(file => file.basename === view.title);
+				if (matchingFile) {
+					console.log('[LockPin插件] 通过title匹配获取Kanban文件路径:', matchingFile.path);
+					return matchingFile.path;
+				}
+			}
+			
+			// 6. 尝试直接访问内部数据
+			try {
+				// @ts-ignore - 尝试访问可能存在的内部数据
+				if (view._data && view._data.filePath) {
+					console.log('[LockPin插件] 通过_data属性获取Kanban文件路径:', view._data.filePath);
+					return view._data.filePath;
+				}
+			} catch (e) {
+				console.log('[LockPin插件] 尝试访问_data属性失败');
+			}
+			
+			console.log('[LockPin插件] 无法获取Kanban文件路径');
 		}
 		return null;
+	}
+
+	// 添加命令来调试当前活跃的 Kanban 视图
+	private debugKanbanView() {
+		const activeLeaf = this.app.workspace.activeLeaf;
+		if (!activeLeaf || !activeLeaf.view) {
+			console.log('[LockPin插件] 没有活跃的标签页');
+			return;
+		}
+		
+		if (activeLeaf.view.getViewType() !== 'kanban') {
+			console.log('[LockPin插件] 当前标签页不是 Kanban 视图');
+			return;
+		}
+		
+		const view = activeLeaf.view as any;
+		console.log('[LockPin插件] Kanban 视图详细结构:', view);
+		
+		// 尝试获取 DOM 结构
+		if (view.containerEl) {
+			const kanbanBoard = view.containerEl.querySelector('.kanban-plugin__board');
+			if (kanbanBoard) {
+				console.log('[LockPin插件] Kanban 面板 DOM 属性:', {
+					dataFilePath: kanbanBoard.getAttribute('data-file-path'),
+					dataPluginId: kanbanBoard.getAttribute('data-plugin-id'),
+					classList: Array.from(kanbanBoard.classList),
+					attributes: Array.from(kanbanBoard.attributes).map((attr: Attr) => `${attr.name}=${attr.value}`)
+				});
+			}
+		}
+		
+		// 尝试解析 Kanban 数据
+		try {
+			// @ts-ignore - 尝试访问可能存在的内部数据
+			const data = view._data || view.data || {};
+			console.log('[LockPin插件] Kanban 数据:', data);
+		} catch (e) {
+			console.log('[LockPin插件] 无法访问 Kanban 数据');
+		}
 	}
 }
 
@@ -726,3 +832,4 @@ class LockPinSettingTab extends PluginSettingTab {
 				}));
 	}
 }
+
