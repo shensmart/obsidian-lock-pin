@@ -425,6 +425,8 @@ export default class LockPinPlugin extends Plugin {
 	public updateTabIcons() {
 		console.log('[LockPin插件] updateTabIcons调用，当前lockedFileSet:', Array.from(this.lockedFileSet));
 		const tabHeaders = document.querySelectorAll('.workspace-tab-header-inner');
+		console.log('[LockPin插件] 找到标签页数量:', tabHeaders.length);
+		
 		tabHeaders.forEach((tabInner, index) => {
 			console.log(`[LockPin插件] 检查tab-inner[${index}]`, tabInner);
 			const tabHeader = tabInner.closest('.workspace-tab-header');
@@ -434,14 +436,98 @@ export default class LockPinPlugin extends Plugin {
 			// 获取标签页对应的 leaf
 			const leaf = this.getLeafFromTabElement(tabHeader);
 			console.log('[LockPin插件] leaf:', leaf);
+			
+			if (!leaf) {
+				console.log('[LockPin插件] 无法获取标签页对应的leaf，尝试通过标签页标题匹配');
+				// 尝试通过标题匹配
+				const tabTitle = tabHeader.getAttribute('aria-label');
+				if (tabTitle) {
+					console.log('[LockPin插件] 标签页标题:', tabTitle);
+					// 遍历所有leaf，尝试匹配
+					let matchedLeaf: WorkspaceLeaf | null = null;
+					this.app.workspace.iterateAllLeaves((l) => {
+						if (!l.view) return;
+						
+						// 尝试获取标题
+						let leafTitle = '';
+						if (l.view.getViewType() === 'kanban') {
+							const view = l.view as any;
+							leafTitle = view.title || '';
+							console.log('[LockPin插件] Kanban视图标题:', leafTitle);
+						} else if (l.view.getViewType() === 'markdown') {
+							const view = l.view as any;
+							if (view.file) {
+								leafTitle = view.file.basename || view.file.name || '';
+							}
+						}
+						
+						if (leafTitle === tabTitle) {
+							console.log('[LockPin插件] 通过标题匹配到leaf:', l);
+							// 更新leaf变量
+							matchedLeaf = l;
+						}
+					});
+					
+					if (matchedLeaf) {
+						// 使用匹配到的leaf
+						const matchedFilePath = this.getLeafFilePath(matchedLeaf);
+						if (matchedFilePath && this.lockedFileSet.has(matchedFilePath)) {
+							console.log('[LockPin插件] 找到锁定的匹配文件:', matchedFilePath);
+							this.addLockIconToTab(tabHeader, matchedFilePath);
+							return;
+						}
+					}
+				}
+			}
 
 			// 获取文件路径
-			const filePath = this.getLeafFilePath(leaf);
+			const filePath = leaf ? this.getLeafFilePath(leaf) : null;
 			console.log('[LockPin插件] filePath:', filePath);
+			
+			if (!filePath && leaf && leaf.view && leaf.view.getViewType() === 'kanban') {
+				console.log('[LockPin插件] Kanban视图无法获取文件路径，尝试更多方法');
+				const view = leaf.view as any;
+				
+				// 尝试通过DOM查找
+				if (tabHeader) {
+					const kanbanTitle = tabHeader.querySelector('.view-header-title');
+					if (kanbanTitle && kanbanTitle.textContent) {
+						console.log('[LockPin插件] Kanban标题:', kanbanTitle.textContent);
+						// 通过标题查找对应的文件
+						const files = this.app.vault.getMarkdownFiles();
+						const matchingFile = files.find(file => file.basename === kanbanTitle.textContent);
+						if (matchingFile) {
+							console.log('[LockPin插件] 通过标题匹配到Kanban文件:', matchingFile.path);
+							// 更新filePath变量
+							const kanbanFilePath = matchingFile.path;
+							if (this.lockedFileSet.has(kanbanFilePath)) {
+								console.log('[LockPin插件] 找到锁定的Kanban文件:', kanbanFilePath);
+								this.addLockIconToTab(tabHeader, kanbanFilePath);
+								return;
+							}
+						}
+					}
+				}
+			}
 
 			// 获取状态容器
-			const statusContainer = tabHeader.querySelector('.workspace-tab-header-status-container');
-			if (!statusContainer) return;
+			let statusContainer = tabHeader.querySelector('.workspace-tab-header-status-container');
+			if (!statusContainer) {
+				// 尝试为Kanban标签页创建状态容器
+				if (leaf && leaf.view && leaf.view.getViewType() === 'kanban') {
+					console.log('[LockPin插件] 为Kanban标签页创建状态容器');
+					statusContainer = document.createElement('div');
+					statusContainer.className = 'workspace-tab-header-status-container';
+					const tabTitle = tabHeader.querySelector('.workspace-tab-header-inner-title');
+					if (tabTitle) {
+						tabTitle.parentNode?.insertBefore(statusContainer, tabTitle.nextSibling);
+					} else {
+						tabHeader.appendChild(statusContainer);
+					}
+				} else {
+					return;
+				}
+			}
 			console.log('[LockPin插件] statusContainer:', statusContainer);
 
 			// 移除现有的锁图标
@@ -452,21 +538,7 @@ export default class LockPinPlugin extends Plugin {
 
 			// 如果是锁定的文件，添加锁图标
 			if (filePath && this.lockedFileSet.has(filePath)) {
-				// 检查标签页是否正在关闭
-				const isClosing = tabHeader.classList.contains('is-closing');
-				if (!isClosing) {
-					const lockIcon = document.createElement('div');
-					lockIcon.className = 'lock-icon';
-					lockIcon.innerHTML = '🔒';
-					statusContainer.appendChild(lockIcon);
-					console.log('[LockPin插件] 已为锁定文件插入锁图标', filePath);
-					
-					// 隐藏关闭按钮
-					const closeButton = tabHeader.querySelector('.workspace-tab-header-tab-close');
-					if (closeButton) {
-						closeButton.classList.add('lock-pin-hidden');
-					}
-				}
+				this.addLockIconToTab(tabHeader, filePath);
 			} else {
 				// 恢复关闭按钮
 				const closeButton = tabHeader.querySelector('.workspace-tab-header-tab-close');
@@ -475,6 +547,40 @@ export default class LockPinPlugin extends Plugin {
 				}
 			}
 		});
+	}
+	
+	// 添加锁定图标到标签页
+	private addLockIconToTab(tabHeader: Element, filePath: string) {
+		// 检查标签页是否正在关闭
+		const isClosing = tabHeader.classList.contains('is-closing');
+		if (isClosing) return;
+		
+		// 获取状态容器
+		let statusContainer = tabHeader.querySelector('.workspace-tab-header-status-container');
+		if (!statusContainer) {
+			// 创建状态容器
+			statusContainer = document.createElement('div');
+			statusContainer.className = 'workspace-tab-header-status-container';
+			const tabTitle = tabHeader.querySelector('.workspace-tab-header-inner-title');
+			if (tabTitle) {
+				tabTitle.parentNode?.insertBefore(statusContainer, tabTitle.nextSibling);
+			} else {
+				tabHeader.appendChild(statusContainer);
+			}
+		}
+		
+		// 创建锁图标
+		const lockIcon = document.createElement('div');
+		lockIcon.className = 'lock-icon';
+		lockIcon.innerHTML = '🔒';
+		statusContainer.appendChild(lockIcon);
+		console.log('[LockPin插件] 已为锁定文件插入锁图标', filePath);
+		
+		// 隐藏关闭按钮
+		const closeButton = tabHeader.querySelector('.workspace-tab-header-tab-close');
+		if (closeButton) {
+			closeButton.classList.add('lock-pin-hidden');
+		}
 	}
 
 	private removeTabIcons() {
@@ -495,11 +601,14 @@ export default class LockPinPlugin extends Plugin {
 		const tabLabel = tabEl.getAttribute('aria-label');
 		const tabType = tabEl.getAttribute('data-type');
 		if (!tabLabel) return null;
+		
+		console.log('[LockPin插件] 尝试匹配标签页:', { tabLabel, tabType });
 
 		// 记录已找到的标签页，避免重复
 		const foundLeaves = new Set<string>();
 		let foundLeaf: WorkspaceLeaf | null = null;
 
+		// 首先尝试精确匹配
 		this.app.workspace.iterateAllLeaves((leaf: any) => {
 			if (!leaf.view) return;
 
@@ -515,18 +624,87 @@ export default class LockPinPlugin extends Plugin {
 				if (leaf.view.file.basename === tabLabel || leaf.view.file.name === tabLabel) {
 					foundLeaf = leaf;
 					foundLeaves.add(filePath);
+					console.log('[LockPin插件] 通过Markdown文件名匹配到标签页:', filePath);
 					return true;
 				}
 			}
 			// kanban等类型可扩展
-			else if (leaf.view.getViewType() === 'kanban' && leaf.view.title) {
-				if (leaf.view.title === tabLabel) {
+			else if (leaf.view.getViewType() === 'kanban') {
+				const view = leaf.view as any;
+				
+				// 1. 通过title匹配
+				if (view.title && (view.title === tabLabel)) {
 					foundLeaf = leaf;
 					foundLeaves.add(filePath);
+					console.log('[LockPin插件] 通过Kanban标题匹配到标签页:', filePath);
 					return true;
+				}
+				
+				// 2. 通过文件名匹配
+				if (filePath) {
+					const fileName = filePath.split('/').pop();
+					if (fileName) {
+						const fileNameWithoutExt = fileName.replace('.md', '');
+						if (fileNameWithoutExt === tabLabel) {
+							foundLeaf = leaf;
+							foundLeaves.add(filePath);
+							console.log('[LockPin插件] 通过Kanban文件名匹配到标签页:', filePath);
+							return true;
+						}
+					}
+				}
+				
+				// 3. 尝试通过DOM查找标题
+				if (view.containerEl) {
+					const headerTitle = view.containerEl.querySelector('.view-header-title');
+					if (headerTitle && headerTitle.textContent === tabLabel) {
+						foundLeaf = leaf;
+						foundLeaves.add(filePath);
+						console.log('[LockPin插件] 通过Kanban DOM标题匹配到标签页:', filePath);
+						return true;
+					}
 				}
 			}
 		});
+
+		// 如果没有找到，尝试模糊匹配
+		if (!foundLeaf) {
+			console.log('[LockPin插件] 精确匹配失败，尝试模糊匹配');
+			this.app.workspace.iterateAllLeaves((leaf: any) => {
+				if (foundLeaf) return true; // 如果已经找到，跳过
+				if (!leaf.view) return;
+				
+				// 只处理kanban视图
+				if (leaf.view.getViewType() === 'kanban') {
+					const view = leaf.view as any;
+					const filePath = this.getLeafFilePath(leaf);
+					if (!filePath) return;
+					
+					// 如果这个文件路径已经找到过，跳过
+					if (foundLeaves.has(filePath)) return;
+					
+					// 尝试匹配标题的一部分
+					if (view.title && tabLabel.includes(view.title)) {
+						foundLeaf = leaf;
+						foundLeaves.add(filePath);
+						console.log('[LockPin插件] 通过Kanban标题部分匹配到标签页:', filePath);
+						return true;
+					}
+					
+					// 尝试匹配文件名的一部分
+					const fileName = filePath.split('/').pop();
+					if (fileName) {
+						const fileNameWithoutExt = fileName.replace('.md', '');
+						if (tabLabel.includes(fileNameWithoutExt)) {
+							foundLeaf = leaf;
+							foundLeaves.add(filePath);
+							console.log('[LockPin插件] 通过Kanban文件名部分匹配到标签页:', filePath);
+							return true;
+						}
+					}
+				}
+			});
+		}
 
 		return foundLeaf;
 	}
@@ -718,6 +896,26 @@ export default class LockPinPlugin extends Plugin {
 						return filePath;
 					}
 				}
+				
+				// 尝试查找更多的元素
+				const kanbanElements = view.containerEl.querySelectorAll('[data-file-path]');
+				for (const el of Array.from(kanbanElements) as Element[]) {
+					const filePath = el.getAttribute('data-file-path');
+					if (filePath) {
+						console.log('[LockPin插件] 通过DOM元素data-file-path属性获取Kanban文件路径:', filePath);
+						return filePath;
+					}
+				}
+				
+				// 尝试查找更多的元素
+				const kanbanDataElements = view.containerEl.querySelectorAll('[data-path]');
+				for (const el of Array.from(kanbanDataElements) as Element[]) {
+					const filePath = el.getAttribute('data-path');
+					if (filePath) {
+						console.log('[LockPin插件] 通过DOM元素data-path属性获取Kanban文件路径:', filePath);
+						return filePath;
+					}
+				}
 			}
 			
 			// 4. 通过 component 属性
@@ -743,8 +941,20 @@ export default class LockPinPlugin extends Plugin {
 					console.log('[LockPin插件] 通过_data属性获取Kanban文件路径:', view._data.filePath);
 					return view._data.filePath;
 				}
+				
+				// @ts-ignore - 尝试访问可能存在的内部数据
+				if (view.data && view.data.filePath) {
+					console.log('[LockPin插件] 通过data属性获取Kanban文件路径:', view.data.filePath);
+					return view.data.filePath;
+				}
+				
+				// @ts-ignore - 尝试访问可能存在的内部数据
+				if (view.file && typeof view.file === 'string') {
+					console.log('[LockPin插件] 通过file字符串属性获取Kanban文件路径:', view.file);
+					return view.file;
+				}
 			} catch (e) {
-				console.log('[LockPin插件] 尝试访问_data属性失败');
+				console.log('[LockPin插件] 尝试访问内部数据失败', e);
 			}
 			
 			console.log('[LockPin插件] 无法获取Kanban文件路径');
