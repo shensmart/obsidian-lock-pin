@@ -26,6 +26,7 @@ export default class LockPinPlugin extends Plugin {
 	private originalDetachMethod: any = null;
 	private isHandlingLeafChange: boolean = false;
 	private recentlyCreatedLeafIds: Set<string> = new Set();
+	private fileExplorerClickHandler: (event: MouseEvent) => void;
 	
 	async onload() {
 		await this.loadSettings();
@@ -58,6 +59,9 @@ export default class LockPinPlugin extends Plugin {
 			// 更新所有标签页的图标
 			this.updateTabIcons();
 			
+			// 监听文件资源管理器中的点击事件，优化锁定文件的打开方式
+			this.registerFileExplorerClickHandler();
+			
 			// 不要在启动时自动打开丢失的锁定文件，而是等用户主动点击时再打开
 			// await this.openMissingLockedFiles();
 		});
@@ -76,12 +80,21 @@ export default class LockPinPlugin extends Plugin {
 		    // 增加短延迟，确保标签页完全加载
 		    await new Promise(resolve => setTimeout(resolve, 10));
 		    
+		    const isDebugMode = false; // 设置为true可以开启详细日志
+		    
 		    // 1. 如果是锁定文件，优先检查 lockedLeafMap
 		    if (plugin.lockedFileSet.has(file.path)) {
+		        if (isDebugMode) {
+		            console.log('[LockPin插件] 尝试打开锁定文件:', file.path);
+		        }
+		        
 		        // 检查当前标签页是否已经打开了这个文件
 		        const currentFilePath = plugin.getLeafFilePath(this);
 		        if (currentFilePath === file.path) {
 		            // 当前标签页已经是要打开的锁定文件，直接返回
+		            if (isDebugMode) {
+		                console.log('[LockPin插件] 当前标签页已经打开了该锁定文件');
+		            }
 		            return this;
 		        }
 		        
@@ -89,6 +102,9 @@ export default class LockPinPlugin extends Plugin {
 		        const trackedLeaf = plugin.lockedLeafMap.get(file.path);
 		        if (trackedLeaf && trackedLeaf.view && plugin.isLeafValid(trackedLeaf)) {
 		            // 有有效的标签页，直接激活它
+		            if (isDebugMode) {
+		                console.log('[LockPin插件] 找到锁定文件对应的标签页，直接激活');
+		            }
 		            plugin.app.workspace.setActiveLeaf(trackedLeaf, { focus: true });
 		            return trackedLeaf;
 		        }
@@ -117,6 +133,9 @@ export default class LockPinPlugin extends Plugin {
 		        
 		        if (targetInSameGroup) {
 		            // 找到了匹配的标签页，激活它
+		            if (isDebugMode) {
+		                console.log('[LockPin插件] 在当前分组找到匹配的标签页，激活它');
+		            }
 		            plugin.app.workspace.setActiveLeaf(targetInSameGroup, { focus: true });
 		            // 更新锁定文件映射表
 		            plugin.lockedLeafMap.set(file.path, targetInSameGroup);
@@ -134,6 +153,9 @@ export default class LockPinPlugin extends Plugin {
 		        
 		        if (targetInOtherGroups) {
 		            // 找到了其他分组的匹配标签页，激活它
+		            if (isDebugMode) {
+		                console.log('[LockPin插件] 在其他分组找到匹配的标签页，激活它');
+		            }
 		            plugin.app.workspace.setActiveLeaf(targetInOtherGroups, { focus: true });
 		            // 更新锁定文件映射表
 		            plugin.lockedLeafMap.set(file.path, targetInOtherGroups);
@@ -141,8 +163,15 @@ export default class LockPinPlugin extends Plugin {
 		        }
 		        
 		        // 如果没有找到任何匹配的标签页，检查当前标签页是否是锁定的
-		        if (plugin.isTabLocked(this)) {
+		        // 注意：这里是关键修复，需要检查当前标签页是否为空标签页或非锁定标签页
+		        const isEmptyTab = !currentFilePath || currentFilePath === '';
+		        const isCurrentTabLocked = !isEmptyTab && plugin.lockedFileSet.has(currentFilePath);
+		        
+		        if (isCurrentTabLocked) {
 		            // 当前标签页是锁定的，需要创建新标签页
+		            if (isDebugMode) {
+		                console.log('[LockPin插件] 当前标签页已锁定，创建新标签页打开文件');
+		            }
 		            const newLeaf = plugin.app.workspace.getLeaf('tab');
 		            // 记录这个新创建的标签页ID，避免触发额外的新标签页创建
 		            const leafId = (newLeaf as any).id;
@@ -162,7 +191,10 @@ export default class LockPinPlugin extends Plugin {
 		            }
 		            return newLeaf;
 		        } else {
-		            // 当前标签页不是锁定的，可以直接使用
+		            // 当前标签页不是锁定的或是空标签页，可以直接使用
+		            if (isDebugMode) {
+		                console.log('[LockPin插件] 当前标签页未锁定或为空，直接使用当前标签页');
+		            }
 		            const result = await originalOpenFile.apply(this, [file, ...args]);
 		            // 更新锁定文件映射表
 		            plugin.lockedLeafMap.set(file.path, this);
@@ -173,16 +205,19 @@ export default class LockPinPlugin extends Plugin {
 		    // 2. 如果当前标签页是锁定的，且尝试打开不同文件，则新建标签页
 		    const currentFilePath = plugin.getLeafFilePath(this);
 		    if (currentFilePath && plugin.lockedFileSet.has(currentFilePath) && file.path !== currentFilePath) {
+		        if (isDebugMode) {
+		            console.log('[LockPin插件] 当前标签页已锁定且尝试打开其他文件，创建新标签页');
+		        }
 		        const newLeaf = plugin.app.workspace.getLeaf('tab');
-				// 记录这个新创建的标签页ID，避免触发额外的新标签页创建
-				const leafId = (newLeaf as any).id;
-				if (leafId) {
-					plugin.recentlyCreatedLeafIds.add(leafId);
-					// 5秒后从记录中移除
-					setTimeout(() => {
-						plugin.recentlyCreatedLeafIds.delete(leafId);
-					}, 5000);
-				}
+		        // 记录这个新创建的标签页ID，避免触发额外的新标签页创建
+		        const leafId = (newLeaf as any).id;
+		        if (leafId) {
+		            plugin.recentlyCreatedLeafIds.add(leafId);
+		            // 5秒后从记录中移除
+		            setTimeout(() => {
+		                plugin.recentlyCreatedLeafIds.delete(leafId);
+		            }, 5000);
+		        }
 		        await newLeaf.openFile(file, ...args);
 		        if (plugin.settings.showNotifications) {
 		            new Notice(getTranslation('openedInNewTab', plugin.settings.language));
@@ -191,6 +226,9 @@ export default class LockPinPlugin extends Plugin {
 		    }
 		    
 		    // 3. 其他情况，调用原始方法
+		    if (isDebugMode) {
+		        console.log('[LockPin插件] 使用原始方法打开文件');
+		    }
 		    return originalOpenFile.apply(this, [file, ...args]);
 		};
 
@@ -375,6 +413,11 @@ export default class LockPinPlugin extends Plugin {
 
 		// Remove event listener
 		document.removeEventListener('click', this.handleTabCloseClick.bind(this), true);
+		
+		// 移除文件资源管理器点击事件监听器
+		if (this.fileExplorerClickHandler) {
+			document.removeEventListener('click', this.fileExplorerClickHandler, true);
+		}
 		
 		// Clean up
 		this.removeTabIcons();
@@ -892,7 +935,12 @@ export default class LockPinPlugin extends Plugin {
 
 	// 修改扫描方法，更全面地检查所有类型的视图
 	private async scanAllOpenLeaves() {
-		console.log('[LockPin插件] 开始扫描所有打开的标签页');
+		const isDebugMode = true; // 设置为true可以开启详细日志
+		
+		if (isDebugMode) {
+			console.log('[LockPin插件] 开始扫描所有打开的标签页');
+		}
+		
 		const allLeaves: WorkspaceLeaf[] = [];
 		
 		// 更全面地收集所有标签页
@@ -909,19 +957,26 @@ export default class LockPinPlugin extends Plugin {
 				// 如果找到了文件路径，添加到列表
 				if (filePath) {
 					allLeaves.push(leaf);
-					console.log('[LockPin插件] 找到标签页:', {
-						viewType: leaf.view.getViewType(),
-						filePath: filePath,
-						isLocked: this.lockedFileSet.has(filePath)
-					});
+					if (isDebugMode) {
+						console.log('[LockPin插件] 找到标签页:', {
+							viewType: leaf.view.getViewType(),
+							filePath: filePath,
+							isLocked: this.lockedFileSet.has(filePath),
+							leafId: (leaf as any).id || this.getLeafId(leaf)
+						});
+					}
 				}
 			} catch (e) {
 				// 忽略错误，继续检查其他标签页
-				console.log('[LockPin插件] 获取标签页文件路径时出错:', e);
+				if (isDebugMode) {
+					console.log('[LockPin插件] 获取标签页文件路径时出错:', e);
+				}
 			}
 		});
 		
-		console.log('[LockPin插件] 共找到标签页数量:', allLeaves.length);
+		if (isDebugMode) {
+			console.log('[LockPin插件] 共找到标签页数量:', allLeaves.length);
+		}
 		
 		// 记录锁定标签页
 		const lockedOpenLeaves = allLeaves.filter(leaf => {
@@ -929,7 +984,9 @@ export default class LockPinPlugin extends Plugin {
 			return filePath && this.lockedFileSet.has(filePath);
 		});
 		
-		console.log('[LockPin插件] 找到锁定的标签页数量:', lockedOpenLeaves.length);
+		if (isDebugMode) {
+			console.log('[LockPin插件] 找到锁定的标签页数量:', lockedOpenLeaves.length);
+		}
 		
 		// 清空并重建 lockedLeafMap
 		this.lockedLeafMap.clear();
@@ -939,17 +996,32 @@ export default class LockPinPlugin extends Plugin {
 			let filePath = this.getLeafFilePath(leaf);
 			if (filePath) {
 				this.lockedLeafMap.set(filePath, leaf);
-				console.log('[LockPin插件] 更新锁定标签页映射:', {
-					filePath: filePath,
-					viewType: leaf.view.getViewType(),
-					leafId: (leaf as any).id || this.getLeafId(leaf)
-				});
+				if (isDebugMode) {
+					console.log('[LockPin插件] 更新锁定标签页映射:', {
+						filePath: filePath,
+						viewType: leaf.view.getViewType(),
+						leafId: (leaf as any).id || this.getLeafId(leaf)
+					});
+				}
+			}
+		}
+		
+		// 检查是否有锁定文件没有找到对应的标签页
+		if (isDebugMode) {
+			const missingFiles = Array.from(this.lockedFileSet).filter(
+				path => !Array.from(this.lockedLeafMap.keys()).includes(path)
+			);
+			
+			if (missingFiles.length > 0) {
+				console.log('[LockPin插件] 以下锁定文件没有找到对应的标签页:', missingFiles);
 			}
 		}
 		
 		// 返回已打开的锁定文件路径集合
 		const openedLockedFiles = new Set(lockedOpenLeaves.map(leaf => this.getLeafFilePath(leaf)).filter(Boolean) as string[]);
-		console.log('[LockPin插件] 已打开的锁定文件:', Array.from(openedLockedFiles));
+		if (isDebugMode) {
+			console.log('[LockPin插件] 已打开的锁定文件:', Array.from(openedLockedFiles));
+		}
 		return openedLockedFiles;
 	}
 
@@ -1148,6 +1220,62 @@ export default class LockPinPlugin extends Plugin {
 			console.log('[LockPin插件] Kanban 数据:', data);
 		} catch (e) {
 			console.log('[LockPin插件] 无法访问 Kanban 数据');
+		}
+	}
+
+	// 注册文件资源管理器点击事件处理
+	private registerFileExplorerClickHandler() {
+		const isDebugMode = false; // 设置为true可以开启详细日志
+		
+		// 创建事件处理函数并保存到实例属性
+		this.fileExplorerClickHandler = (event: MouseEvent) => {
+			// 确保插件已加载
+			if (!this.app || !this.app.workspace) return;
+			
+			const target = event.target as HTMLElement;
+			if (!target) return;
+			
+			// 检查是否点击的是文件资源管理器中的文件
+			const fileItem = target.closest('.nav-file-title') as HTMLElement;
+			if (!fileItem) return;
+			
+			// 获取文件路径
+			const filePath = fileItem.getAttribute('data-path');
+			if (!filePath) return;
+			
+			// 检查是否是锁定的文件
+			if (this.lockedFileSet.has(filePath)) {
+				if (isDebugMode) {
+					console.log('[LockPin插件] 检测到点击锁定文件:', filePath);
+				}
+				
+				// 检查是否已有打开的标签页
+				const existingLeaf = this.lockedLeafMap.get(filePath);
+				if (existingLeaf && existingLeaf.view && this.isLeafValid(existingLeaf)) {
+					// 有有效的标签页，阻止默认行为并激活它
+					event.preventDefault();
+					event.stopPropagation();
+					
+					if (isDebugMode) {
+						console.log('[LockPin插件] 找到锁定文件已打开的标签页，直接激活');
+					}
+					
+					this.app.workspace.setActiveLeaf(existingLeaf, { focus: true });
+					return false;
+				}
+				
+				// 如果没有找到已打开的标签页，让默认行为继续，由openFile方法处理
+				if (isDebugMode) {
+					console.log('[LockPin插件] 未找到锁定文件已打开的标签页，使用默认行为');
+				}
+			}
+		};
+		
+		// 使用事件委托监听文件资源管理器中的点击事件
+		document.addEventListener('click', this.fileExplorerClickHandler, true);
+		
+		if (isDebugMode) {
+			console.log('[LockPin插件] 已注册文件资源管理器点击事件处理器');
 		}
 	}
 }
