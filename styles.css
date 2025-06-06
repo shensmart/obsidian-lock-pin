@@ -33,7 +33,7 @@ If your plugin does not need CSS, delete this file.
     opacity: 1;
     color: var(--text-normal);
 }
-
+                             
 .lock-pin-locked {
     color: var(--text-accent) !important;
 }
@@ -92,4 +92,13 @@ If your plugin does not need CSS, delete this file.
   height: 16px !important;
   background: transparent;
   cursor: pointer;
+}
+
+/* 处理关闭按钮的显示和隐藏 */
+.workspace-tab-header-inner-close-button.hidden {
+    display: none !important;
+}
+
+.workspace-tab-header-inner-close-button.visible {
+    display: block !important;
 }

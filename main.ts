@@ -31,7 +31,7 @@ export default class LockPinPlugin extends Plugin {
 		await this.loadSettings();
 		
 		// 界面初始化完成时先加载设置
-		this.app.workspace.onLayoutReady(() => {
+		this.app.workspace.onLayoutReady(async () => {
 			// 加载和清理锁定文件
 			const files = this.app.vault.getFiles().map(f => f.path);
 			this.lockedFileSet = new Set(this.settings.lockedFiles.filter(path => files.includes(path)));
@@ -40,30 +40,18 @@ export default class LockPinPlugin extends Plugin {
 				this.saveSettings();
 			}
 			
-			// 立即进行一次扫描
-			this.scanAllOpenLeaves();
+			// 等待一段时间确保所有标签页都加载完毕
+			await new Promise(resolve => setTimeout(resolve, 1000));
 			
-			// 多次延迟扫描，确保所有标签页都加载完毕
-			setTimeout(() => {
-				this.scanAllOpenLeaves();
-				
-				setTimeout(() => {
-					this.scanAllOpenLeaves();
-					
-					setTimeout(() => {
-						this.scanAllOpenLeaves();
-						
-						setTimeout(() => {
-							this.scanAllOpenLeaves();
-							
-							// 最后一次扫描后，打开丢失的锁定文件
-							setTimeout(() => {
-								this.openMissingLockedFiles();
-							}, 1000);
-						}, 1000);
-					}, 1000);
-				}, 500);
-			}, 500);
+			// 进行一次完整扫描
+			await this.scanAllOpenLeaves();
+			
+			// 再次等待并扫描
+			await new Promise(resolve => setTimeout(resolve, 1000));
+			await this.scanAllOpenLeaves();
+			
+			// 最后打开丢失的锁定文件
+			await this.openMissingLockedFiles();
 		});
 		
 		// Save original detach method
@@ -396,7 +384,8 @@ export default class LockPinPlugin extends Plugin {
 		console.log('[LockPin插件] updateTabIcons调用，当前lockedFileSet:', Array.from(this.lockedFileSet));
 		// 先恢复所有关闭按钮的显示，防止解锁后X不出现
 		document.querySelectorAll('.workspace-tab-header-inner-close-button').forEach(el => {
-			(el as HTMLElement).style.display = '';
+			el.classList.remove('hidden');
+			el.classList.add('visible');
 		});
 		document.querySelectorAll('.lock-pin-icon').forEach(el => el.remove());
 
@@ -414,7 +403,10 @@ export default class LockPinPlugin extends Plugin {
 			if (filePath && this.lockedFileSet.has(filePath)) {
 				// 锁定时隐藏关闭按钮
 				const closeBtn = tabInner.querySelector('.workspace-tab-header-inner-close-button');
-				if (closeBtn) (closeBtn as HTMLElement).style.display = 'none';
+				if (closeBtn) {
+					closeBtn.classList.remove('visible');
+					closeBtn.classList.add('hidden');
+				}
 
 				// 找到或创建statusContainer
 				let statusContainer = tabInner.querySelector('.workspace-tab-header-status-container');
@@ -527,7 +519,7 @@ export default class LockPinPlugin extends Plugin {
 	}
 
 	// 修改扫描方法，更全面地检查所有类型的视图
-	private scanAllOpenLeaves() {
+	private async scanAllOpenLeaves() {
 		const allLeaves: WorkspaceLeaf[] = [];
 		
 		// 更全面地收集所有标签页
@@ -563,25 +555,15 @@ export default class LockPinPlugin extends Plugin {
 				this.lockedLeafMap.set(filePath, leaf);
 			}
 		}
+		
+		// 返回已打开的锁定文件路径集合
+		return new Set(lockedOpenLeaves.map(leaf => this.getLeafFilePath(leaf)).filter(Boolean) as string[]);
 	}
 
 	// 修改打开丢失锁定文件的方法
 	private async openMissingLockedFiles() {
 		// 收集所有已打开的锁定文件路径
-		const openedLockedFiles = new Set<string>();
-		
-		// 更全面地检查所有标签页
-		this.app.workspace.iterateAllLeaves(leaf => {
-			if (!leaf.view) return;
-			
-			let filePath = this.getLeafFilePath(leaf);
-			
-			if (filePath && this.lockedFileSet.has(filePath)) {
-				openedLockedFiles.add(filePath);
-				// 确保已打开的锁定文件被记录
-				this.lockedLeafMap.set(filePath, leaf);
-			}
-		});
+		const openedLockedFiles = await this.scanAllOpenLeaves();
 		
 		// 找出丢失的锁定文件
 		const missingLockedFiles: string[] = [];
@@ -604,18 +586,17 @@ export default class LockPinPlugin extends Plugin {
 						// 确保新打开的文件被记录
 						this.lockedLeafMap.set(filePath, leaf);
 						
-						// 添加短暂延迟，确保文件加载完成
-						await new Promise(resolve => setTimeout(resolve, 100));
+						// 添加较长的延迟，确保文件完全加载
+						await new Promise(resolve => setTimeout(resolve, 500));
 					}
 				} catch (error) {
-					// 忽略错误
+					console.error('[LockPin插件] 打开文件失败:', error);
 				}
 			}
 			
 			// 最后再次扫描，确保所有文件都已打开
-			setTimeout(() => {
-				this.scanAllOpenLeaves();
-			}, 500);
+			await new Promise(resolve => setTimeout(resolve, 1000));
+			await this.scanAllOpenLeaves();
 		}
 	}
 	
