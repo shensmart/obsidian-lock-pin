@@ -46,12 +46,8 @@ export default class LockPinPlugin extends Plugin {
 			// 进行一次完整扫描
 			await this.scanAllOpenLeaves();
 			
-			// 再次等待并扫描
-			await new Promise(resolve => setTimeout(resolve, 1000));
-			await this.scanAllOpenLeaves();
-			
-			// 最后打开丢失的锁定文件
-			await this.openMissingLockedFiles();
+			// 不要在启动时自动打开丢失的锁定文件，而是等用户主动点击时再打开
+			// await this.openMissingLockedFiles();
 		});
 		
 		// Save original detach method
@@ -122,6 +118,15 @@ export default class LockPinPlugin extends Plugin {
 		    const currentFilePath = plugin.getLeafFilePath(this);
 		    if (currentFilePath && plugin.lockedFileSet.has(currentFilePath) && file.path !== currentFilePath) {
 		        const newLeaf = plugin.app.workspace.getLeaf('tab');
+				// 记录这个新创建的标签页ID，避免触发额外的新标签页创建
+				const leafId = (newLeaf as any).id;
+				if (leafId) {
+					plugin.recentlyCreatedLeafIds.add(leafId);
+					// 5秒后从记录中移除
+					setTimeout(() => {
+						plugin.recentlyCreatedLeafIds.delete(leafId);
+					}, 5000);
+				}
 		        await newLeaf.openFile(file, ...args);
 		        if (plugin.settings.showNotifications) {
 		            new Notice(getTranslation('openedInNewTab', plugin.settings.language));
@@ -150,6 +155,12 @@ export default class LockPinPlugin extends Plugin {
 				const activeLeaf = this.app.workspace.activeLeaf;
 				if (!activeLeaf) return;
 				
+				// 检查这个标签页是否是我们刚刚创建的，如果是则跳过
+				const leafId = (activeLeaf as any).id;
+				if (leafId && this.recentlyCreatedLeafIds.has(leafId)) {
+					return;
+				}
+				
 				// 更新锁定标签页映射
 				if (this.lockedFileSet.has(file.path)) {
 					this.lockedLeafMap.set(file.path, activeLeaf);
@@ -158,7 +169,17 @@ export default class LockPinPlugin extends Plugin {
 				const currentFilePath = this.getLeafFilePath(activeLeaf);
 				if (currentFilePath && this.settings.lockedFiles.includes(currentFilePath) && currentFilePath !== file.path) {
 					// 新建标签页打开新文件
-					this.app.workspace.createLeafBySplit(activeLeaf).openFile(file);
+					const newLeaf = this.app.workspace.createLeafBySplit(activeLeaf);
+					// 记录这个新创建的标签页ID，避免触发额外的新标签页创建
+					const newLeafId = (newLeaf as any).id;
+					if (newLeafId) {
+						this.recentlyCreatedLeafIds.add(newLeafId);
+						// 5秒后从记录中移除
+						setTimeout(() => {
+							this.recentlyCreatedLeafIds.delete(newLeafId);
+						}, 5000);
+					}
+					newLeaf.openFile(file);
 					// 让原 leaf 继续显示锁定文件，不做切换
 					return false;
 				}
@@ -243,6 +264,13 @@ export default class LockPinPlugin extends Plugin {
 		this.registerEvent(
 			this.app.workspace.on('active-leaf-change', (leaf) => {
 				if (!leaf) return;
+				
+				// 检查这个标签页是否是我们刚刚创建的，如果是则跳过
+				const leafId = (leaf as any).id;
+				if (leafId && this.recentlyCreatedLeafIds.has(leafId)) {
+					return;
+				}
+				
 				const filePath = this.getLeafFilePath(leaf);
 				
 				if (filePath && this.isTabLocked(leaf)) {
@@ -580,6 +608,11 @@ export default class LockPinPlugin extends Plugin {
 					if (file && file instanceof TFile) {
 						// 使用 getLeaf('tab') 在新标签页中打开文件
 						const leaf = this.app.workspace.getLeaf('tab');
+						// 记录这个新创建的标签页ID，避免触发额外的新标签页创建
+						const leafId = (leaf as any).id;
+						if (leafId) {
+							this.recentlyCreatedLeafIds.add(leafId);
+						}
 						await leaf.openFile(file);
 						
 						// 确保新打开的文件被记录
@@ -587,6 +620,13 @@ export default class LockPinPlugin extends Plugin {
 						
 						// 添加较长的延迟，确保文件完全加载
 						await new Promise(resolve => setTimeout(resolve, 500));
+						
+						// 5秒后从记录中移除
+						if (leafId) {
+							setTimeout(() => {
+								this.recentlyCreatedLeafIds.delete(leafId);
+							}, 5000);
+						}
 					}
 				} catch (error) {
 					console.error('[LockPin插件] 打开文件失败:', error);
