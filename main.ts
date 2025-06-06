@@ -986,7 +986,8 @@ export default class LockPinPlugin extends Plugin {
 			// 转换为新格式
 			const oldPaths = this.settings.lockedFiles as unknown as string[];
 			this.settings.lockedFiles = oldPaths.map(path => ({
-				path: path
+				path: path,
+				viewType: path.endsWith('.md') ? 'markdown' : undefined
 			}));
 			
 			// 保存转换后的格式
@@ -1652,6 +1653,53 @@ export default class LockPinPlugin extends Plugin {
 		
 		// 创建通知
 		new Notice(`已在控制台打印锁定标签页数据，共 ${this.lockedFileSet.size} 个锁定文件`);
+		
+		// 检查设置中的数据格式
+		if (this.settings.lockedFiles.length > 0) {
+			const firstItem = this.settings.lockedFiles[0];
+			if (typeof firstItem === 'string') {
+				console.log('警告: 设置中的锁定文件仍然是旧格式（字符串数组）');
+			} else {
+				console.log('设置中的锁定文件是新格式（对象数组）');
+			}
+		}
+		
+		// 强制转换并保存为新格式
+		this.forceConvertToNewFormat();
+	}
+
+	// 添加强制转换为新格式的方法
+	private async forceConvertToNewFormat() {
+		console.log('开始强制转换锁定文件格式...');
+		
+		// 创建新的锁定文件信息数组
+		const updatedLockedFiles: LockedFileInfo[] = [];
+		
+		// 遍历当前锁定的文件集合
+		for (const filePath of this.lockedFileSet) {
+			// 获取对应的标签页
+			const leaf = this.lockedLeafMap.get(filePath);
+			
+			// 创建锁定文件信息对象
+			const fileInfo: LockedFileInfo = {
+				path: filePath,
+				viewType: leaf?.view ? leaf.view.getViewType() : undefined,
+				lastLeafId: leaf ? (leaf as any).id : undefined
+			};
+			
+			// 添加到更新后的数组中
+			updatedLockedFiles.push(fileInfo);
+			
+			console.log(`转换文件: ${filePath} -> `, fileInfo);
+		}
+		
+		// 更新设置
+		this.settings.lockedFiles = updatedLockedFiles;
+		
+		// 保存设置
+		await this.saveData(this.settings);
+		
+		console.log('锁定文件格式转换完成，已保存设置');
 	}
 
 	// 获取文件路径的辅助函数
