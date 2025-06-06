@@ -1137,6 +1137,9 @@ export default class LockPinPlugin extends Plugin {
 						leafId: (leaf as any).id || this.getLeafId(leaf)
 					});
 				}
+				
+				// 同时更新设置中的lastLeafId
+				this.updateLockedFileInfo(filePath, leaf);
 			}
 		}
 		
@@ -1157,6 +1160,83 @@ export default class LockPinPlugin extends Plugin {
 			console.log('[LockPin插件] 已打开的锁定文件:', Array.from(openedLockedFiles));
 		}
 		return openedLockedFiles;
+	}
+
+	// 添加更新锁定文件信息的方法
+	private updateLockedFileInfo(filePath: string, leaf: WorkspaceLeaf) {
+		// 查找对应的锁定文件信息
+		const fileInfoIndex = this.settings.lockedFiles.findIndex(item => 
+			this.getFilePathFromLockInfo(item) === filePath
+		);
+		
+		if (fileInfoIndex >= 0) {
+			// 更新现有信息
+			const existingInfo = this.settings.lockedFiles[fileInfoIndex];
+			const leafId = (leaf as any).id;
+			const viewType = leaf.view ? leaf.view.getViewType() : undefined;
+			
+			// 如果是字符串格式，转换为对象格式
+			if (typeof existingInfo === 'string') {
+				this.settings.lockedFiles[fileInfoIndex] = {
+					path: existingInfo,
+					viewType: viewType,
+					lastLeafId: leafId
+				};
+			} else {
+				// 更新现有对象
+				existingInfo.lastLeafId = leafId;
+				existingInfo.viewType = viewType;
+			}
+			
+			// 异步保存设置
+			this.saveSettings();
+		}
+	}
+
+	// 修改findLeafByFilePath方法，优先使用lastLeafId查找
+	private findLeafByFilePath(filePath: string): WorkspaceLeaf | null {
+		// 首先检查锁定标签页映射
+		const mappedLeaf = Array.from(this.lockedLeafMap.entries()).find(([path, _]) => path === filePath);
+		if (mappedLeaf && mappedLeaf[1]) {
+			// 直接使用映射的leaf
+			return mappedLeaf[1];
+		}
+		
+		// 如果在映射中没找到，尝试通过lastLeafId查找
+		const fileInfo = this.settings.lockedFiles.find(item => 
+			this.getFilePathFromLockInfo(item) === filePath
+		);
+		
+		if (fileInfo && typeof fileInfo !== 'string' && fileInfo.lastLeafId) {
+			const leafById = this.app.workspace.getLeafById(fileInfo.lastLeafId);
+			if (leafById) {
+				// 验证找到的标签页是否确实打开了该文件
+				const leafPath = this.getLeafFilePath(leafById);
+				if (leafPath === filePath) {
+					// 更新锁定标签页映射
+					this.lockedLeafMap.set(filePath, leafById);
+					return leafById;
+				}
+			}
+		}
+		
+		// 如果通过ID也没找到，搜索所有打开的标签页
+		const leaves = this.app.workspace.getLeavesOfType('markdown');
+		const kanbanLeaves = this.app.workspace.getLeavesOfType('kanban');
+		const allLeaves = [...leaves, ...kanbanLeaves];
+		
+		for (const leaf of allLeaves) {
+			const leafPath = this.getLeafFilePath(leaf);
+			if (leafPath === filePath) {
+				// 找到匹配的标签页，更新映射
+				this.lockedLeafMap.set(filePath, leaf);
+				// 更新设置中的lastLeafId
+				this.updateLockedFileInfo(filePath, leaf);
+				return leaf;
+			}
+		}
+		
+		return null;
 	}
 
 	// 修改打开丢失锁定文件的方法
@@ -1534,30 +1614,6 @@ export default class LockPinPlugin extends Plugin {
 		}
 		
 		return filePath;
-	}
-
-	// 查找打开指定文件的标签页
-	private findLeafByFilePath(filePath: string): WorkspaceLeaf | null {
-		// 首先检查锁定标签页映射
-		const mappedLeaf = Array.from(this.lockedLeafMap.entries()).find(([path, _]) => path === filePath);
-		if (mappedLeaf && mappedLeaf[1]) {
-			// 直接使用映射的leaf
-			return mappedLeaf[1];
-		}
-		
-		// 如果在映射中没找到，搜索所有打开的标签页
-		const leaves = this.app.workspace.getLeavesOfType('markdown');
-		const kanbanLeaves = this.app.workspace.getLeavesOfType('kanban');
-		const allLeaves = [...leaves, ...kanbanLeaves];
-		
-		for (const leaf of allLeaves) {
-			const leafPath = this.getLeafFilePath(leaf);
-			if (leafPath === filePath) {
-				return leaf;
-			}
-		}
-		
-		return null;
 	}
 
 	// 添加命令来打印已锁定标签页数据
