@@ -91,6 +91,9 @@ export default class LockPinPlugin extends Plugin {
 			
 			// 不要在启动时自动打开丢失的锁定文件，而是等用户主动点击时再打开
 			// await this.openMissingLockedFiles();
+			
+			// 添加调试命令
+			this.addDebugCommands();
 		});
 		
 		// Save original detach method
@@ -1480,6 +1483,44 @@ export default class LockPinPlugin extends Plugin {
 		}
 		
 		return null;
+	}
+
+	// 添加命令来打印已锁定标签页数据
+	private addDebugCommands() {
+		// 添加命令打印锁定标签页数据
+		this.addCommand({
+			id: 'print-locked-tabs-data',
+			name: '打印已锁定标签页数据',
+			callback: () => {
+				this.printLockedTabsData();
+			}
+		});
+	}
+
+	// 打印已锁定标签页数据
+	private printLockedTabsData() {
+		// 打印锁定文件集合
+		console.log('===== 已锁定文件列表 =====');
+		console.log(Array.from(this.lockedFileSet));
+		
+		// 打印锁定标签页映射
+		console.log('===== 锁定标签页映射 =====');
+		const mappingData = Array.from(this.lockedLeafMap.entries()).map(([path, leaf]) => {
+			return {
+				filePath: path,
+				leafId: (leaf as any).id || 'unknown',
+				viewType: leaf.view ? leaf.view.getViewType() : 'unknown',
+				isValid: this.isLeafValid(leaf)
+			};
+		});
+		console.log(mappingData);
+		
+		// 打印设置中保存的数据
+		console.log('===== 设置中保存的锁定文件 =====');
+		console.log(this.settings.lockedFiles);
+		
+		// 创建通知
+		new Notice(`已在控制台打印锁定标签页数据，共 ${this.lockedFileSet.size} 个锁定文件`);
 	}
 }
 
