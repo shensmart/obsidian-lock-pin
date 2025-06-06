@@ -447,26 +447,41 @@ export default class LockPinPlugin extends Plugin {
 	// 通过aria-label和leaf的文件名/标题做匹配，兼容新版Obsidian tab结构
 	private getLeafFromTabElement(tabEl: Element): WorkspaceLeaf | null {
 		const tabLabel = tabEl.getAttribute('aria-label');
+		const tabType = tabEl.getAttribute('data-type');
 		if (!tabLabel) return null;
 
+		// 记录已找到的标签页，避免重复
+		const foundLeaves = new Set<string>();
 		let foundLeaf: WorkspaceLeaf | null = null;
+
 		this.app.workspace.iterateAllLeaves((leaf: any) => {
 			if (!leaf.view) return;
+
+			// 获取文件路径
+			const filePath = this.getLeafFilePath(leaf);
+			if (!filePath) return;
+
+			// 如果这个文件路径已经找到过，跳过
+			if (foundLeaves.has(filePath)) return;
+
 			// markdown文件
 			if (leaf.view.getViewType() === 'markdown' && leaf.view.file) {
 				if (leaf.view.file.basename === tabLabel || leaf.view.file.name === tabLabel) {
 					foundLeaf = leaf;
+					foundLeaves.add(filePath);
 					return true;
 				}
 			}
 			// kanban等类型可扩展
-			if (leaf.view.getViewType() === 'kanban' && leaf.view.title) {
+			else if (leaf.view.getViewType() === 'kanban' && leaf.view.title) {
 				if (leaf.view.title === tabLabel) {
 					foundLeaf = leaf;
+					foundLeaves.add(filePath);
 					return true;
 				}
 			}
 		});
+
 		return foundLeaf;
 	}
 
