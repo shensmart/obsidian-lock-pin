@@ -460,14 +460,34 @@ export default class LockPinPlugin extends Plugin {
 					lockIcon.innerHTML = '🔒';
 					statusContainer.appendChild(lockIcon);
 					console.log('[LockPin插件] 已为锁定文件插入锁图标', filePath);
+					
+					// 隐藏关闭按钮
+					const closeButton = tabHeader.querySelector('.workspace-tab-header-tab-close');
+					if (closeButton) {
+						closeButton.classList.add('lock-pin-hidden');
+					}
+				}
+			} else {
+				// 恢复关闭按钮
+				const closeButton = tabHeader.querySelector('.workspace-tab-header-tab-close');
+				if (closeButton && closeButton.classList.contains('lock-pin-hidden')) {
+					closeButton.classList.remove('lock-pin-hidden');
 				}
 			}
 		});
 	}
 
 	private removeTabIcons() {
+		// Remove all status icons
+		document.querySelectorAll('.workspace-tab-header-status-icon').forEach(el => el.remove());
+		// Remove all lock text
+		document.querySelectorAll('.workspace-tab-header-lock-text').forEach(el => el.remove());
 		// Remove all lock icons
-		document.querySelectorAll('.lock-pin-icon').forEach(el => el.remove());
+		document.querySelectorAll('.lock-icon').forEach(el => el.remove());
+		// Restore all close buttons
+		document.querySelectorAll('.workspace-tab-header-tab-close.lock-pin-hidden').forEach(el => {
+			el.classList.remove('lock-pin-hidden');
+		});
 	}
 
 	// 通过aria-label和leaf的文件名/标题做匹配，兼容新版Obsidian tab结构

@@ -102,3 +102,80 @@ If your plugin does not need CSS, delete this file.
 .workspace-tab-header-inner-close-button.visible {
     display: block !important;
 }
+
+/* 确保图标在标签页中可见 */
+.workspace-tab-header-status-icon {
+	display: flex !important;
+	align-items: center;
+	justify-content: center;
+	margin-right: 4px;
+	opacity: 1 !important;
+	cursor: pointer;
+}
+
+.workspace-tab-header-status-icon-inner {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 16px;
+	height: 16px;
+}
+
+/* 锁定状态图标样式 */
+.workspace-tab-header-status-icon.mod-pinned {
+	color: var(--text-accent);
+}
+
+/* 锁定状态文本样式 */
+.workspace-tab-header-lock-text {
+	margin-left: 4px;
+	color: var(--text-muted);
+	font-size: 0.9em;
+}
+
+/* 锁定标签页的边框样式 */
+.workspace-tab-header:has(.workspace-tab-header-status-icon.mod-pinned) {
+	border-right: 2px solid var(--text-accent);
+}
+
+/* 图标悬停效果 */
+.workspace-tab-header-status-icon:hover {
+	opacity: 0.8 !important;
+}
+
+/* 图标点击效果 */
+.workspace-tab-header-status-icon:active {
+	opacity: 0.6 !important;
+}
+
+/* 确保图标在标签页中正确对齐 */
+.workspace-tab-header {
+	display: flex;
+	align-items: center;
+}
+
+.workspace-tab-header-title {
+	display: flex;
+	align-items: center;
+}
+
+/* 隐藏锁定标签页的关闭按钮 */
+.lock-pin-hidden {
+	display: none !important;
+}
+
+/* 锁定图标样式 */
+.lock-icon {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	margin-right: 4px;
+	cursor: pointer;
+	font-size: 14px;
+	color: var(--text-accent);
+}
+
+/* 锁定图标悬停效果 */
+.lock-icon:hover {
+	opacity: 0.8;
+}
