@@ -3,12 +3,20 @@ import { getTranslation } from './locales';
 
 // Remember to rename these classes and interfaces!
 
+// 定义锁定文件信息接口
+interface LockedFileInfo {
+	path: string;        // 文件路径，作为唯一标识符
+	viewType?: string;   // 视图类型（可选）
+	lastLeafId?: string; // 上次打开的标签页ID（可选）
+}
+
+// 修改LockPinSettings接口，支持新旧格式
 interface LockPinSettings {
 	showNotifications: boolean;
 	forceMode: boolean;
 	language: string;
 	showMenuItems: boolean;
-	lockedFiles: string[]; // 存储被锁定的文件路径（持久化用数组，运行时用Set）
+	lockedFiles: (string | LockedFileInfo)[]; // 支持新旧两种格式
 }
 
 const DEFAULT_SETTINGS: LockPinSettings = {
@@ -21,7 +29,7 @@ const DEFAULT_SETTINGS: LockPinSettings = {
 
 export default class LockPinPlugin extends Plugin {
 	settings: LockPinSettings;
-	lockedFileSet: Set<string> = new Set(); // 运行时用Set
+	lockedFileSet: Set<string> = new Set(); // 运行时用Set存储文件路径
 	lockedLeafMap: Map<string, WorkspaceLeaf> = new Map(); // 跟踪锁定文件对应的标签页
 	private originalDetachMethod: any = null;
 	private isHandlingLeafChange: boolean = false;
@@ -37,14 +45,32 @@ export default class LockPinPlugin extends Plugin {
 			
 			// 加载和清理锁定文件
 			const files = this.app.vault.getFiles().map(f => f.path);
-			this.lockedFileSet = new Set(this.settings.lockedFiles.filter(path => files.includes(path)));
+			
+			// 从设置中提取文件路径到Set中
+			this.lockedFileSet = new Set(
+				this.settings.lockedFiles
+					.map(item => this.getFilePathFromLockInfo(item))
+					.filter(path => files.includes(path))
+			);
+			
 			console.log('[LockPin插件] 加载锁定文件列表:', Array.from(this.lockedFileSet));
 			
-			if (this.lockedFileSet.size !== this.settings.lockedFiles.length) {
-				console.log('[LockPin插件] 清理不存在的锁定文件:', 
-					this.settings.lockedFiles.filter(path => !files.includes(path)));
-				this.settings.lockedFiles = Array.from(this.lockedFileSet);
-				this.saveSettings();
+			// 清理不存在的锁定文件
+			const validLockedFiles = this.settings.lockedFiles.filter(item => {
+				const path = this.getFilePathFromLockInfo(item);
+				return files.includes(path);
+			});
+			
+			if (validLockedFiles.length !== this.settings.lockedFiles.length) {
+				console.log('[LockPin插件] 清理不存在的锁定文件');
+				// 确保所有条目都是LockedFileInfo格式
+				this.settings.lockedFiles = validLockedFiles.map(item => {
+					if (typeof item === 'string') {
+						return { path: item };
+					}
+					return item;
+				});
+				await this.saveSettings();
 			}
 			
 			// 等待一段时间确保所有标签页都加载完毕
@@ -572,14 +598,27 @@ export default class LockPinPlugin extends Plugin {
 		
 		const isLocked = this.lockedFileSet.has(filePath);
 		if (isLocked) {
+			// 解锁文件
 			this.lockedFileSet.delete(filePath);
 			this.lockedLeafMap.delete(filePath);
+			// 从设置中移除
+			this.settings.lockedFiles = this.settings.lockedFiles.filter(item => 
+				this.getFilePathFromLockInfo(item) !== filePath
+			);
 		} else {
+			// 锁定文件
 			this.lockedFileSet.add(filePath);
 			this.lockedLeafMap.set(filePath, leaf);
+			// 添加到设置中
+			const leafId = (leaf as any).id || '';
+			const viewType = leaf.view ? leaf.view.getViewType() : '';
+			this.settings.lockedFiles.push({
+				path: filePath,
+				viewType: viewType,
+				lastLeafId: leafId
+			});
 		}
 		
-		this.settings.lockedFiles = Array.from(this.lockedFileSet);
 		if (this.settings.showNotifications) {
 			new Notice(getTranslation(isLocked ? 'tabUnlocked' : 'tabLocked', this.settings.language));
 		}
@@ -946,16 +985,44 @@ export default class LockPinPlugin extends Plugin {
 
 	async loadSettings() {
 		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+		
 		// 启动时同步lockedFiles到lockedFileSet
-		this.lockedFileSet = new Set(this.settings.lockedFiles);
+		this.lockedFileSet = new Set(
+			this.settings.lockedFiles.map(item => this.getFilePathFromLockInfo(item))
+		);
 		
 		// 清理锁定文件映射
 		this.lockedLeafMap.clear();
 	}
 
 	async saveSettings() {
-		// 保存前同步lockedFileSet到lockedFiles
-		this.settings.lockedFiles = Array.from(this.lockedFileSet);
+		// 确保设置中的lockedFiles与运行时的lockedFileSet同步
+		// 先保留现有的详细信息
+		const existingFileInfos = this.settings.lockedFiles.filter(item => {
+			const path = this.getFilePathFromLockInfo(item);
+			return this.lockedFileSet.has(path);
+		});
+		
+		// 获取存在于lockedFileSet但不在existingFileInfos中的文件路径
+		const existingPaths = new Set(
+			existingFileInfos.map(item => this.getFilePathFromLockInfo(item))
+		);
+		
+		const newPaths = Array.from(this.lockedFileSet).filter(path => !existingPaths.has(path));
+		
+		// 为新路径创建基本的LockedFileInfo对象
+		const newFileInfos = newPaths.map(path => {
+			const leaf = this.lockedLeafMap.get(path);
+			return {
+				path: path,
+				viewType: leaf?.view ? leaf.view.getViewType() : undefined,
+				lastLeafId: leaf ? (leaf as any).id : undefined
+			};
+		});
+		
+		// 合并现有和新的文件信息
+		this.settings.lockedFiles = [...existingFileInfos, ...newFileInfos];
+		
 		await this.saveData(this.settings);
 	}
 
@@ -1521,6 +1588,11 @@ export default class LockPinPlugin extends Plugin {
 		
 		// 创建通知
 		new Notice(`已在控制台打印锁定标签页数据，共 ${this.lockedFileSet.size} 个锁定文件`);
+	}
+
+	// 获取文件路径的辅助函数
+	private getFilePathFromLockInfo(item: string | LockedFileInfo): string {
+		return typeof item === 'string' ? item : item.path;
 	}
 }
 
