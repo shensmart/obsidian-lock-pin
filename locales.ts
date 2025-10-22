@@ -23,12 +23,12 @@ export const translations = {
         }
     },
     zh: {
-        toggleLock: '切换锁定状态',
-        lock: '固定',
-        unlock: '解除固定',
-        forceLock: '强制锁定模式',
-        forceLockEnabled: '已启用强制锁定模式',
-        forceLockDisabled: '已禁用强制锁定模式',
+        toggleLock: '切换固定状态',
+        lock: '固定标签页',
+        unlock: '解除固定标签页',
+        forceLock: '强制固定模式',
+        forceLockEnabled: '已启用强制固定模式',
+        forceLockDisabled: '已禁用强制固定模式',
         tabLocked: '标签页已固定',
         tabUnlocked: '标签页已解除固定',
         cannotCloseLocked: '此标签页已固定，请先解除后再关闭。',
@@ -60,4 +60,4 @@ export function getTranslation(key: string, lang: string = 'en'): string {
     }
     
     return typeof value === 'string' ? value : key;
-}
+} 
