@@ -398,18 +398,24 @@ export default class LockPinPlugin extends Plugin {
 		// Use click event on tab close buttons for additional safety
 		document.addEventListener('click', this.handleTabCloseClick.bind(this), true);
 
-		// Register context menu event for tabs
+		// Register context menu event for files in file explorer
 		this.registerEvent(
-			this.app.workspace.on('file-menu', (menu, file) => {
-				if (this.settings.showMenuItems) {
-					menu.addItem((item) => {
-						const activeView = this.app.workspace.getActiveViewOfType(MarkdownView);
-						const isLocked = activeView ? this.isTabLocked(activeView.leaf) : false;
+			this.app.workspace.on('file-menu', (menu: Menu, file: TFile) => {
+				if (this.settings.showMenuItems && file) {
+					const isLocked = this.lockedFileSet.has(file.path);
+					menu.addItem((item: MenuItem) => {
 						item.setTitle(getTranslation(isLocked ? 'unlock' : 'lock', this.settings.language))
 							.setIcon(isLocked ? 'unlock' : 'lock')
-							.onClick(() => {
-								if (activeView) {
-									this.toggleLock(activeView.leaf);
+							.onClick(async () => {
+								// Find or open the file to get its leaf
+								let leaf = this.findLeafByFilePath(file.path);
+								if (!leaf) {
+									// If the file is not open, open it first
+									leaf = this.app.workspace.getLeaf('tab');
+									await leaf.openFile(file);
+								}
+								if (leaf) {
+									this.toggleLock(leaf);
 								}
 							});
 					});
