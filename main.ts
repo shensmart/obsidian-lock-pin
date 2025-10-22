@@ -400,10 +400,10 @@ export default class LockPinPlugin extends Plugin {
 
 		// Register context menu event for files in file explorer
 		this.registerEvent(
-			this.app.workspace.on('file-menu', (menu: Menu, file: TFile) => {
-				if (this.settings.showMenuItems && file) {
+			this.app.workspace.on('file-menu', (menu, file) => {
+				if (this.settings.showMenuItems && file && file instanceof TFile) {
 					const isLocked = this.lockedFileSet.has(file.path);
-					menu.addItem((item: MenuItem) => {
+					menu.addItem((item) => {
 						item.setTitle(getTranslation(isLocked ? 'unlock' : 'lock', this.settings.language))
 							.setIcon(isLocked ? 'unlock' : 'lock')
 							.onClick(async () => {
@@ -416,6 +416,27 @@ export default class LockPinPlugin extends Plugin {
 								}
 								if (leaf) {
 									this.toggleLock(leaf);
+								}
+							});
+					});
+				}
+			})
+		);
+
+		// 也为已经打开的标签页添加锁定/解锁命令到右键菜单
+		this.registerEvent(
+			this.app.workspace.on('editor-menu', (menu, editor, view) => {
+				if (this.settings.showMenuItems && view && 'file' in view && view.file) {
+					const filePath = view.file.path;
+					const isLocked = this.lockedFileSet.has(filePath);
+					menu.addItem((item) => {
+						item.setTitle(getTranslation(isLocked ? 'unlock' : 'lock', this.settings.language))
+							.setIcon(isLocked ? 'unlock' : 'lock')
+							.onClick(() => {
+								// 查找当前活动的leaf
+								const activeLeaf = this.app.workspace.activeLeaf;
+								if (activeLeaf) {
+									this.toggleLock(activeLeaf);
 								}
 							});
 					});
@@ -832,7 +853,21 @@ export default class LockPinPlugin extends Plugin {
 		const lockIcon = document.createElement('div');
 		lockIcon.className = 'lock-icon';
 		lockIcon.innerHTML = '🔒';
+		lockIcon.style.cursor = 'pointer';
+		lockIcon.style.padding = '2px';
+		lockIcon.style.marginLeft = '4px';
+		lockIcon.style.userSelect = 'none';
 		statusContainer.appendChild(lockIcon);
+		
+		// 添加点击事件处理程序，点击锁定图标可以解锁
+		lockIcon.addEventListener('click', (e) => {
+			e.stopPropagation();
+			// 查找对应的leaf
+			const leaf = this.findLeafByFilePath(filePath);
+			if (leaf) {
+				this.toggleLock(leaf);
+			}
+		});
 		
 		if (isDebugMode) {
 			console.log('[LockPin插件] 已为锁定文件插入锁图标', filePath);
