@@ -28,7 +28,7 @@ Obsidian 桌面版 1.9.14 及以上。此版本不支持移动端。看板功能
 
 ### 插件市场
 
-目前正在准备向 [Obsidian Community](https://community.obsidian.md/plugins) 提交上架申请，尚不能从 Obsidian 内直接搜索安装。正式上架前请使用手动安装方式。
+打开 [LockPin 插件市场页面](https://community.obsidian.md/plugins/lock-pin)，选择 **Add to Obsidian**。应用内安装需要先通过自动审核；如果按钮尚不可用，请在审核期间使用手动安装。
 
 ## 使用
 

@@ -28,7 +28,7 @@ Obsidian desktop 1.9.14 or later. Mobile is not supported in this release. Kanba
 
 ### Community directory
 
-LockPin is being prepared for submission to the [Obsidian Community directory](https://community.obsidian.md/plugins). It is not yet available through the in-app plugin browser. Use manual installation until the listing is published.
+Open the [LockPin community listing](https://community.obsidian.md/plugins/lock-pin) and choose **Add to Obsidian**. In-app installation requires a successful automated review; if that button is unavailable, use manual installation while the review is pending.
 
 ## Usage
 
