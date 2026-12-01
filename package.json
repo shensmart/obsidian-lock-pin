@@ -1,6 +1,6 @@
 {
 	"name": "obsidian-lock-pin",
-	"version": "0.0.2",
+	"version": "0.0.3",
 	"description": "An Obsidian plugin that locks tabs to prevent them from being closed",
 	"main": "main.js",
 	"scripts": {

@@ -843,10 +843,6 @@ export default class LockPinPlugin extends Plugin {
 		const lockIcon = document.createElement('div');
 		lockIcon.className = 'lock-icon';
 		setIcon(lockIcon, 'shield-check');
-		lockIcon.style.cursor = 'pointer';
-		lockIcon.style.padding = '2px';
-		lockIcon.style.marginLeft = '4px';
-		lockIcon.style.userSelect = 'none';
 		statusContainer.appendChild(lockIcon);
 		
 		// 添加点击事件处理程序，点击锁定图标可以解锁

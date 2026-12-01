@@ -1,7 +1,7 @@
 {
 	"id": "lock-pin",
 	"name": "LockPin",
-	"version": "0.0.2",
+	"version": "0.0.3",
 	"minAppVersion": "1.9.14",
 	"description": "Keep important tabs open, prevent accidental closing or replacement, and jump back to locked notes.",
 	"author": "shensmart",

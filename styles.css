@@ -170,6 +170,9 @@ If your plugin does not need CSS, delete this file.
 	align-items: center;
 	justify-content: center;
 	margin-right: 4px;
+	margin-left: 4px;
+	padding: 2px;
+	user-select: none;
 	cursor: pointer;
 	font-size: 14px;
 	color: var(--text-accent);
