@@ -1,14 +1,14 @@
 export const translations = {
     en: {
-        toggleLock: 'Toggle lock status',
-        lock: 'Lock Pin',
-        unlock: 'Unlock Pin',
+        toggleLock: 'Toggle tab lock',
+        lock: 'Lock tab',
+        unlock: 'Unlock tab',
         forceLock: 'Force lock mode',
         forceLockEnabled: 'Force lock mode enabled',
         forceLockDisabled: 'Force lock mode disabled',
-        tabLocked: 'Tab locked pin',
-        tabUnlocked: 'Tab unlocked pin',
-        cannotCloseLocked: 'This tab is locked pin. Unlock it first to close.',
+        tabLocked: 'Tab locked',
+        tabUnlocked: 'Tab unlocked',
+        cannotCloseLocked: 'This tab is locked. Unlock it first to close.',
         openedInNewTab: 'File opened in a new tab because the current tab is locked',
         settings: {
             title: 'Lock Pin Settings',

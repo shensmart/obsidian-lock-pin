@@ -1,48 +1,62 @@
-# Obsidian 锁定标签页插件
+# LockPin 标签页固定
 
-一个 [Obsidian](https://obsidian.md) 插件，允许您锁定标签页，防止它们被关闭。
+固定 [Obsidian](https://obsidian.md) 中的重要标签页，防止误关闭，也避免打开其他笔记时覆盖已固定的页面。
+
+[English](README.md)
 
 ## 功能
 
-- 锁定标签页防止意外关闭
-- 锁定标签页的视觉指示器
-- 单击即可切换锁定状态
-- 支持键盘快捷键
+- 通过文件右键菜单、编辑器右键菜单或命令面板固定与解除固定。
+- 固定标签页显示细线盾牌图标，点击即可解除固定。
+- 隐藏固定标签页的关闭按钮，并阻止关闭操作。
+- 从固定页面打开其他文件时，使用新标签页。
+- 点击已固定的文件时跳转到已有标签页，减少重复打开。
+- 重启后保留固定文件记录。
+- 支持 Markdown 和 Kanban 看板，以及中英文界面。
+
+## 运行要求
+
+Obsidian 桌面版 1.9.14 及以上。此版本不支持移动端。看板功能需要另外安装 Kanban 插件。
 
 ## 安装
 
-### 从 Obsidian 社区插件安装
-
-1. 打开 Obsidian 设置 > 社区插件
-2. 关闭安全模式
-3. 点击浏览并搜索 "Lock Pin"
-4. 安装插件
-5. 安装后启用插件
-
 ### 手动安装
 
-1. 从[发布页面](https://github.com/shensmart/obsidian-lock-pin/releases)下载最新版本
-2. 将 zip 文件解压到您的 Obsidian 仓库的 `.obsidian/plugins` 文件夹中
-3. 重新加载 Obsidian
-4. 在 Obsidian 设置中启用插件
+1. 从[最新发布](https://github.com/shensmart/obsidian-lock-pin/releases/latest)下载 `main.js`、`manifest.json` 和 `styles.css`，或下载并解压 `lock-pin-<版本号>.zip`。
+2. 将三个文件放入笔记库的 `.obsidian/plugins/lock-pin/` 目录。
+3. 重启 Obsidian，在“设置 → 第三方插件”中启用 **LockPin**。
 
-## 使用方法
+### 插件市场
 
-- 点击任何标签页上的锁定图标以切换其锁定状态
-- 锁定的标签页将显示锁定图标，并且在解锁之前无法关闭
-- 您可以在 Obsidian 热键设置中配置键盘快捷键
+目前正在准备向 [Obsidian Community](https://community.obsidian.md/plugins) 提交上架申请，尚不能从 Obsidian 内直接搜索安装。正式上架前请使用手动安装方式。
 
-## 支持
+## 使用
 
-如果您遇到任何问题或有功能请求，请在 [GitHub 仓库](https://github.com/shensmart/obsidian-lock-pin/issues)上提交问题。
+- 在文件列表中右键点击笔记，或在笔记编辑区打开右键菜单，选择“固定标签页”。
+- 也可以运行命令“LockPin：切换固定状态”，并在快捷键设置中自行绑定按键。
+- 固定后，标签页的关闭按钮替换为盾牌图标；点击盾牌、使用右键菜单或再次执行命令即可解除固定。
+- 设置中可以选择界面语言，以及是否显示右键菜单和操作通知。
 
-## 捐赠
+固定只保护标签页，不会禁止编辑、加密文件或限制文件访问。固定状态以文件路径记录，同一文件在其他标签页中也会被视为固定；重命名或删除文件后可能需要重新固定。
 
-如果您觉得这个插件有用，可以考虑支持其开发：
+插件依赖 Obsidian 标签页界面并拦截打开、关闭操作。未来的 Obsidian 更新或其他标签页管理插件可能影响兼容性。
 
-- [Buy Me a Coffee](https://www.buymeacoffee.com/shensmart)
-- [PayPal](https://paypal.me/shensmart)
+## 隐私
 
-## 许可证
+插件完全离线运行，不发送网络请求、不收集遥测数据，也不需要账号。设置和固定文件路径保存在本地 `data.json` 中，不读写笔记库以外的文件。
 
-该项目采用 MIT 许可证 - 详情请参阅 [LICENSE](LICENSE) 文件。 
+## 开发
+
+```sh
+npm ci
+npm run build
+npm test
+```
+
+构建会执行 TypeScript 检查并生成 `main.js`，之后需要重新加载插件。发布标签必须与 `manifest.json` 的版本号完全一致，例如 `0.0.2`，不加 `v` 前缀。GitHub Actions 会构建并发布插件文件和安装压缩包。
+
+## 支持与许可
+
+请在 [GitHub Issues](https://github.com/shensmart/obsidian-lock-pin/issues) 反馈问题。
+
+Copyright (c) 2025 shensmart。采用 [MIT 许可证](LICENSE)。盾牌图标使用 Obsidian 内置的 Lucide 图标集。

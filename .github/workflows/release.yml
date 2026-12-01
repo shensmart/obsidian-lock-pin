@@ -1,44 +1,46 @@
-name: Release Obsidian plugin
+name: Release LockPin
 
 on:
   push:
     tags:
       - '*'
 
-env:
-  PLUGIN_NAME: 'EncryptAll'
+permissions:
+  contents: write
 
 jobs:
-  build:
+  release:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
     steps:
-      - uses: actions/checkout@v3
-      - name: Nodejs
-        uses: actions/setup-node@v3
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: latest
-
-      - name: Build Changelog
-        id: release_changelog
-        uses: mikepenz/release-changelog-builder-action@v3
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Build
-        id: build
+          node-version: '22'
+          cache: npm
+      - name: Check release version
         run: |
-          npm install
-          npm run build
-          mkdir ${{ env.PLUGIN_NAME }}
-          cp main.js manifest.json styles.css ${{ env.PLUGIN_NAME }}
-          zip -r ${{ env.PLUGIN_NAME }}-${{ github.ref_name }}.zip ${{ env.PLUGIN_NAME }}
-          ls
-
-      - name: Release
-        id: release
-        uses: ncipollo/release-action@v1
-        with:
-          artifacts: "main.js,manifest.json,styles.css,${{ env.PLUGIN_NAME }}-${{ github.ref_name }}.zip"
-          body: ${{ steps.release_changelog.outputs.changelog }}
+          node --input-type=module -e '
+            import fs from "node:fs";
+            import assert from "node:assert/strict";
+            const manifest = JSON.parse(fs.readFileSync("manifest.json", "utf8"));
+            const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+            const versions = JSON.parse(fs.readFileSync("versions.json", "utf8"));
+            assert.equal(manifest.version, process.env.GITHUB_REF_NAME);
+            assert.equal(pkg.version, manifest.version);
+            assert.equal(versions[manifest.version], manifest.minAppVersion);
+          '
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: npm test
+      - name: Package plugin
+        run: |
+          mkdir lock-pin
+          cp main.js manifest.json styles.css lock-pin/
+          zip -r "lock-pin-${GITHUB_REF_NAME}.zip" lock-pin
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            main.js manifest.json styles.css "lock-pin-${GITHUB_REF_NAME}.zip" \
+            --verify-tag --title "LockPin ${GITHUB_REF_NAME}" --generate-notes

@@ -1,14 +1,14 @@
 {
 	"id": "lock-pin",
 	"name": "LockPin",
-	"version": "1.0.0",
-	"minAppVersion": "0.15.0",
-	"description": "Lock tabs to prevent them from being closed.",
+	"version": "0.0.2",
+	"minAppVersion": "1.9.14",
+	"description": "Keep important tabs open, prevent accidental closing or replacement, and jump back to locked notes.",
 	"author": "shensmart",
 	"authorUrl": "https://github.com/shensmart",
 	"fundingUrl": {
 		"Buy Me a Coffee": "https://www.buymeacoffee.com/shensmart",
 		"PayPal": "https://paypal.me/shensmart"
 	},
-	"isDesktopOnly": false
+	"isDesktopOnly": true
 }

@@ -175,6 +175,13 @@ If your plugin does not need CSS, delete this file.
 	color: var(--text-accent);
 }
 
+/* 盾牌图标尺寸与标签页图标保持一致 */
+.lock-icon svg {
+	width: 16px;
+	height: 16px;
+	stroke-width: 1.8;
+}
+
 /* 锁定图标悬停效果 */
 .lock-icon:hover {
 	opacity: 0.8;

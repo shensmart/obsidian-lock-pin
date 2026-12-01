@@ -1,7 +1,5 @@
-import { App, Editor, MarkdownView, Modal, Notice, Plugin, PluginSettingTab, Setting, WorkspaceLeaf, EventRef, Menu, MenuItem, TFile } from 'obsidian';
+import { App, Editor, MarkdownView, Modal, Notice, Plugin, PluginSettingTab, Setting, WorkspaceLeaf, EventRef, Menu, MenuItem, TFile, setIcon } from 'obsidian';
 import { getTranslation } from './locales';
-
-// Remember to rename these classes and interfaces!
 
 // 定义锁定文件信息接口
 interface LockedFileInfo {
@@ -34,13 +32,15 @@ export default class LockPinPlugin extends Plugin {
 	private originalDetachMethod: any = null;
 	private isHandlingLeafChange: boolean = false;
 	private recentlyCreatedLeafIds: Set<string> = new Set();
-	private fileExplorerClickHandler: (event: MouseEvent) => void;
+	private unloaded = false;
 	
 	async onload() {
+		this.unloaded = false;
 		await this.loadSettings();
 		
 		// 界面初始化完成时先加载设置
 		this.app.workspace.onLayoutReady(async () => {
+			if (this.unloaded) return;
 			console.log('[LockPin插件] 开始初始化插件');
 			
 			// 加载和清理锁定文件
@@ -76,9 +76,11 @@ export default class LockPinPlugin extends Plugin {
 			// 等待一段时间确保所有标签页都加载完毕
 			console.log('[LockPin插件] 等待标签页加载完毕...');
 			await new Promise(resolve => setTimeout(resolve, 1000));
+			if (this.unloaded) return;
 			
 			// 进行一次完整扫描，更新锁定标签页映射
 			await this.scanAllOpenLeaves();
+			if (this.unloaded) return;
 			
 			// 打印当前锁定文件和对应标签页的映射关系
 			console.log('[LockPin插件] 初始化完成，当前锁定文件映射:', {
@@ -94,9 +96,6 @@ export default class LockPinPlugin extends Plugin {
 			
 			// 监听文件资源管理器中的点击事件，优化锁定文件的打开方式
 			this.registerFileExplorerClickHandler();
-			
-			// 添加直接的文件资源管理器点击事件监听
-			this.registerDirectFileExplorerClickListener();
 			
 			// 添加特殊处理：文件资源管理器中的点击事件
 			this.registerEvent(
@@ -128,8 +127,8 @@ export default class LockPinPlugin extends Plugin {
 		// 保存原始 openFile 方法
 		const originalOpenFile = WorkspaceLeaf.prototype.openFile;
 		const plugin = this;
-		WorkspaceLeaf.prototype.openFile = async function(file, ...args) {
-		    if (!file) {
+		const patchedOpenFile = WorkspaceLeaf.prototype.openFile = async function(file, ...args) {
+		    if (plugin.unloaded || !file) {
 		        return originalOpenFile.apply(this, [file, ...args]);
 		    }
 		    
@@ -300,6 +299,11 @@ export default class LockPinPlugin extends Plugin {
 		    console.log('[LockPin插件] 使用原始方法打开文件');
 		    return originalOpenFile.apply(this, [file, ...args]);
 		};
+		this.register(() => {
+			if (WorkspaceLeaf.prototype.openFile === patchedOpenFile) {
+				WorkspaceLeaf.prototype.openFile = originalOpenFile;
+			}
+		});
 
 		// Override the detach method to prevent closing locked tabs
 		this.patchLeafDetach();
@@ -396,7 +400,7 @@ export default class LockPinPlugin extends Plugin {
 
 		// Register event to intercept tab close operations
 		// Use click event on tab close buttons for additional safety
-		document.addEventListener('click', this.handleTabCloseClick.bind(this), true);
+		this.registerDomEvent(document, 'click', this.handleTabCloseClick.bind(this), true);
 
 		// Register context menu event for files in file explorer
 		this.registerEvent(
@@ -478,18 +482,26 @@ export default class LockPinPlugin extends Plugin {
 		);
 
 		// 注册MutationObserver监听tab容器变化，兼容kanban等插件激活时DOM重绘
-		setTimeout(() => {
+		const observerTimeout = window.setTimeout(() => {
 			const tabContainer = document.querySelector('.workspace-tab-header-container');
 			if (tabContainer) {
 				const observer = new MutationObserver(() => {
-					console.log('[LockPin插件] MutationObserver触发，刷新锁定图标');
-					this.updateTabIcons();
+					// 刷新会修改被观察的 DOM，暂停观察以避免重复触发自身。
+					observer.disconnect();
+					try {
+						this.updateTabIcons();
+					} finally {
+						if (!this.unloaded) {
+							observer.observe(tabContainer, { childList: true, subtree: true });
+						}
+					}
 				});
 				observer.observe(tabContainer, { childList: true, subtree: true });
 				this.register(() => observer.disconnect());
 				console.log('[LockPin插件] 已注册MutationObserver监听tab结构变化');
 			}
 		}, 1000);
+		this.register(() => window.clearTimeout(observerTimeout));
 
 		// 添加调试命令
 		this.addCommand({
@@ -500,40 +512,13 @@ export default class LockPinPlugin extends Plugin {
 			}
 		});
 
-		// 监听文件资源管理器中的点击事件
-		this.registerDirectFileExplorerClickListener();
 	}
 
 	onunload() {
-		console.log('[LockPin插件] 卸载插件...');
-		
-		// Restore original detach method
-		if (this.originalDetachMethod) {
-			console.log('[LockPin插件] 恢复原始detach方法');
-			WorkspaceLeaf.prototype.detach = this.originalDetachMethod;
-		}
-
-		// Remove event listeners
-		console.log('[LockPin插件] 移除事件监听器');
-		document.removeEventListener('click', this.handleTabCloseClick.bind(this), true);
-		
-		// 移除文件资源管理器点击事件监听器
-		if (this.fileExplorerClickHandler) {
-			document.removeEventListener('click', this.fileExplorerClickHandler, true);
-		}
-		
-		// 移除直接的文件点击事件监听器
-		const fileItems = document.querySelectorAll('.nav-file-title');
-		fileItems.forEach(item => {
-			item.removeEventListener('click', this.handleFileItemClick);
-		});
-		
-		// Clean up
-		console.log('[LockPin插件] 清理资源');
+		this.unloaded = true;
 		this.removeTabIcons();
 		this.lockedLeafMap.clear();
-		
-		console.log('[LockPin插件] 插件卸载完成');
+		this.recentlyCreatedLeafIds.clear();
 	}
 
 	private isTabLocked(leaf: WorkspaceLeaf): boolean {
@@ -545,8 +530,8 @@ export default class LockPinPlugin extends Plugin {
 	private patchLeafDetach() {
 		const plugin = this;
 		
-		WorkspaceLeaf.prototype.detach = function() {
-			if (plugin.isTabLocked(this)) {
+		const patchedDetach = WorkspaceLeaf.prototype.detach = function() {
+			if (!plugin.unloaded && plugin.isTabLocked(this)) {
 				if (plugin.settings.showNotifications) {
 					new Notice(getTranslation('cannotCloseLocked', plugin.settings.language));
 				}
@@ -556,6 +541,11 @@ export default class LockPinPlugin extends Plugin {
 			// Call original method if not locked
 			return plugin.originalDetachMethod.apply(this);
 		};
+		this.register(() => {
+			if (WorkspaceLeaf.prototype.detach === patchedDetach) {
+				WorkspaceLeaf.prototype.detach = this.originalDetachMethod;
+			}
+		});
 	}
 
 	private handleTabCloseClick(event: MouseEvent) {
@@ -852,7 +842,7 @@ export default class LockPinPlugin extends Plugin {
 		// 创建锁图标
 		const lockIcon = document.createElement('div');
 		lockIcon.className = 'lock-icon';
-		lockIcon.innerHTML = '🔒';
+		setIcon(lockIcon, 'shield-check');
 		lockIcon.style.cursor = 'pointer';
 		lockIcon.style.padding = '2px';
 		lockIcon.style.marginLeft = '4px';
@@ -1444,23 +1434,23 @@ export default class LockPinPlugin extends Plugin {
 	private debugKanbanView() {
 		const activeLeaf = this.app.workspace.activeLeaf;
 		if (!activeLeaf || !activeLeaf.view) {
-			console.log('[LockPin插件] 没有活跃的标签页');
+			console.info('[LockPin插件] 没有活跃的标签页');
 			return;
 		}
 		
 		if (activeLeaf.view.getViewType() !== 'kanban') {
-			console.log('[LockPin插件] 当前标签页不是 Kanban 视图');
+			console.info('[LockPin插件] 当前标签页不是 Kanban 视图');
 			return;
 		}
 		
 		const view = activeLeaf.view as any;
-		console.log('[LockPin插件] Kanban 视图详细结构:', view);
+		console.info('[LockPin插件] Kanban 视图详细结构:', view);
 		
 		// 尝试获取 DOM 结构
 		if (view.containerEl) {
 			const kanbanBoard = view.containerEl.querySelector('.kanban-plugin__board');
 			if (kanbanBoard) {
-				console.log('[LockPin插件] Kanban 面板 DOM 属性:', {
+				console.info('[LockPin插件] Kanban 面板 DOM 属性:', {
 					dataFilePath: kanbanBoard.getAttribute('data-file-path'),
 					dataPluginId: kanbanBoard.getAttribute('data-plugin-id'),
 					classList: Array.from(kanbanBoard.classList),
@@ -1473,9 +1463,9 @@ export default class LockPinPlugin extends Plugin {
 		try {
 			// @ts-ignore - 尝试访问可能存在的内部数据
 			const data = view._data || view.data || {};
-			console.log('[LockPin插件] Kanban 数据:', data);
+			console.info('[LockPin插件] Kanban 数据:', data);
 		} catch (e) {
-			console.log('[LockPin插件] 无法访问 Kanban 数据');
+			console.info('[LockPin插件] 无法访问 Kanban 数据');
 		}
 	}
 
@@ -1483,8 +1473,8 @@ export default class LockPinPlugin extends Plugin {
 	private registerFileExplorerClickHandler() {
 		const isDebugMode = true; // 设置为true开启详细日志
 		
-		// 创建事件处理函数并保存到实例属性
-		this.fileExplorerClickHandler = (event: MouseEvent) => {
+		// 使用单个委托处理器，避免给每个文件重复绑定事件
+		const fileExplorerClickHandler = (event: MouseEvent) => {
 			// 确保插件已加载
 			if (!this.app || !this.app.workspace) return;
 			
@@ -1523,118 +1513,9 @@ export default class LockPinPlugin extends Plugin {
 		};
 		
 		// 使用事件委托监听文件资源管理器中的点击事件
-		document.addEventListener('click', this.fileExplorerClickHandler, true);
+		this.registerDomEvent(document, 'click', fileExplorerClickHandler, true);
 		
 		console.log('[LockPin插件] 已注册文件资源管理器点击事件处理器');
-	}
-
-	// 监听文件资源管理器中的点击事件
-	private registerDirectFileExplorerClickListener() {
-		console.log('[LockPin插件] 开始监听文件资源管理器点击事件');
-		
-		// 使用延时确保文件资源管理器元素已加载
-		setTimeout(() => {
-			// 获取文件资源管理器元素 - 尝试多种选择器
-			const fileExplorer = document.querySelector('.nav-files-container') || 
-				document.querySelector('.nav-folder-children') || 
-				document.querySelector('.file-explorer-core-container');
-			
-			if (!fileExplorer) {
-				console.log('[LockPin插件] 未找到文件资源管理器元素，将使用事件委托方式监听');
-				
-				// 如果找不到特定容器，使用事件委托监听整个文档
-				document.addEventListener('click', (event) => {
-					const target = event.target as HTMLElement;
-					const fileItem = target.closest('.nav-file-title') as HTMLElement;
-					
-					if (fileItem) {
-						this.handleFileItemClick(event);
-					}
-				}, true);
-				
-				return;
-			}
-			
-			console.log('[LockPin插件] 找到文件资源管理器元素:', fileExplorer);
-			
-			// 使用MutationObserver监听文件资源管理器的变化
-			const observer = new MutationObserver((mutations) => {
-				// 重新绑定点击事件
-				this.bindFileExplorerClickEvents();
-			});
-			
-			observer.observe(fileExplorer, { 
-				childList: true, 
-				subtree: true 
-			});
-			
-			// 初始绑定点击事件
-			this.bindFileExplorerClickEvents();
-			
-			// 注册清理函数
-			this.register(() => observer.disconnect());
-			
-			console.log('[LockPin插件] 已监听文件资源管理器点击事件');
-		}, 2000); // 等待2秒确保DOM已完全加载
-	}
-
-	// 绑定文件资源管理器中的文件点击事件
-	private bindFileExplorerClickEvents() {
-		// 获取所有文件项
-		const fileItems = document.querySelectorAll('.nav-file-title');
-		
-		fileItems.forEach(item => {
-			// 移除旧的点击事件监听器
-			item.removeEventListener('click', this.handleFileItemClick);
-			
-			// 添加新的点击事件监听器
-			item.addEventListener('click', this.handleFileItemClick.bind(this), true);
-		});
-		
-		console.log('[LockPin插件] 已绑定文件点击事件到', fileItems.length, '个文件项');
-	}
-
-	// 处理文件项点击事件
-	private handleFileItemClick(event: MouseEvent) {
-		// 获取点击的文件项元素
-		const target = event.target as HTMLElement;
-		const fileItem = target.closest('.nav-file-title') as HTMLElement;
-		
-		if (!fileItem) return;
-		
-		// 获取文件路径
-		const filePath = this.getFilePathFromFileExplorerItem(fileItem);
-		if (!filePath) return;
-		
-		// 检查是否是锁定文件
-		if (this.lockedFileSet.has(filePath)) {
-			console.log('[LockPin插件] 检测到点击锁定文件:', filePath);
-			
-			// 查找该文件是否已经在某个标签页中打开
-			const existingLeaf = this.findLeafByFilePath(filePath);
-			
-			console.log('[LockPin插件] 锁定文件映射表中的标签页:', existingLeaf ? (existingLeaf as any).id : 'not found');
-			
-			// 如果找到已打开的标签页，激活它并阻止默认行为
-			if (existingLeaf) {
-				event.preventDefault();
-				event.stopPropagation();
-				
-				// 激活找到的标签页
-				this.app.workspace.setActiveLeaf(existingLeaf, { focus: true });
-				console.log('[LockPin插件] 已激活现有标签页:', (existingLeaf as any).id);
-				return;
-			}
-			
-			console.log('[LockPin插件] 未找到锁定文件已打开的标签页，使用默认行为');
-		}
-		
-		// 添加直接点击处理日志
-		console.log('[LockPin插件] 直接点击处理器：检测到点击锁定文件:', filePath);
-		const leafForLog = this.findLeafByFilePath(filePath);
-		console.log('[LockPin插件] 直接点击处理器：锁定文件映射表中的标签页:', 
-			leafForLog ? (leafForLog as any).id : 'not found');
-		console.log('[LockPin插件] 直接点击处理器：未找到锁定文件已打开的标签页，使用默认行为');
 	}
 
 	// 从文件资源管理器项中获取文件路径
@@ -1673,11 +1554,11 @@ export default class LockPinPlugin extends Plugin {
 	// 打印已锁定标签页数据
 	private printLockedTabsData() {
 		// 打印锁定文件集合
-		console.log('===== 已锁定文件列表 =====');
-		console.log(Array.from(this.lockedFileSet));
+		console.info('===== 已锁定文件列表 =====');
+		console.info(Array.from(this.lockedFileSet));
 		
 		// 打印锁定标签页映射
-		console.log('===== 锁定标签页映射 =====');
+		console.info('===== 锁定标签页映射 =====');
 		const mappingData = Array.from(this.lockedLeafMap.entries()).map(([path, leaf]) => {
 			return {
 				filePath: path,
@@ -1686,11 +1567,11 @@ export default class LockPinPlugin extends Plugin {
 				isValid: this.isLeafValid(leaf)
 			};
 		});
-		console.log(mappingData);
+		console.info(mappingData);
 		
 		// 打印设置中保存的数据
-		console.log('===== 设置中保存的锁定文件 =====');
-		console.log(this.settings.lockedFiles);
+		console.info('===== 设置中保存的锁定文件 =====');
+		console.info(this.settings.lockedFiles);
 		
 		// 创建通知
 		new Notice(`已在控制台打印锁定标签页数据，共 ${this.lockedFileSet.size} 个锁定文件`);
@@ -1699,9 +1580,9 @@ export default class LockPinPlugin extends Plugin {
 		if (this.settings.lockedFiles.length > 0) {
 			const firstItem = this.settings.lockedFiles[0];
 			if (typeof firstItem === 'string') {
-				console.log('警告: 设置中的锁定文件仍然是旧格式（字符串数组）');
+				console.info('警告: 设置中的锁定文件仍然是旧格式（字符串数组）');
 			} else {
-				console.log('设置中的锁定文件是新格式（对象数组）');
+				console.info('设置中的锁定文件是新格式（对象数组）');
 			}
 		}
 		
@@ -1711,7 +1592,7 @@ export default class LockPinPlugin extends Plugin {
 
 	// 添加强制转换为新格式的方法
 	private async forceConvertToNewFormat() {
-		console.log('开始强制转换锁定文件格式...');
+		console.info('开始强制转换锁定文件格式...');
 		
 		// 创建新的锁定文件信息数组
 		const updatedLockedFiles: LockedFileInfo[] = [];
@@ -1731,7 +1612,7 @@ export default class LockPinPlugin extends Plugin {
 			// 添加到更新后的数组中
 			updatedLockedFiles.push(fileInfo);
 			
-			console.log(`转换文件: ${filePath} -> `, fileInfo);
+			console.info(`转换文件: ${filePath} -> `, fileInfo);
 		}
 		
 		// 更新设置
@@ -1740,7 +1621,7 @@ export default class LockPinPlugin extends Plugin {
 		// 保存设置
 		await this.saveData(this.settings);
 		
-		console.log('锁定文件格式转换完成，已保存设置');
+		console.info('锁定文件格式转换完成，已保存设置');
 	}
 
 	// 获取文件路径的辅助函数
@@ -1762,7 +1643,6 @@ class LockPinSettingTab extends PluginSettingTab {
 		const lang = this.plugin.settings.language;
 
 		containerEl.empty();
-		containerEl.createEl('h2', {text: getTranslation('settings.title', lang)});
 
 		new Setting(containerEl)
 			.setName(getTranslation('settings.language', lang))
